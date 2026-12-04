@@ -1,0 +1,13 @@
+root = true
+
+[*]
+charset = utf-8
+end_of_line = crlf
+indent_style = space
+indent_size = 4
+
+[*.cs]
+# Le projet utilise volontairement des types dans l'espace de noms global.
+dotnet_diagnostic.CA1050.severity = none
+# Les messages destinés à l'utilisateur sont rédigés en français.
+dotnet_diagnostic.CA1303.severity = none

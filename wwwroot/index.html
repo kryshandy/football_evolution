@@ -1,0 +1,69 @@
+﻿<!DOCTYPE html>
+<html lang="fr" data-theme="stade">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ScoutLink</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Oswald:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css?v=1.2.0">
+</head>
+<body>
+<header><div class="wrap top">
+  <div class="logo" onclick="aller('talents')" tabindex="0">
+    <svg width="34" height="34" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="3" style="color:var(--accent)"><circle cx="20" cy="20" r="16"/><circle cx="20" cy="20" r="6"/><path d="M20 2v8M20 30v8M2 20h8M30 20h8"/></svg>
+    <b>SCOUT<span>LINK</span></b>
+  </div>
+  <nav id="nav">
+    <button data-v="talents" data-i18n="talents">Talents</button>
+    <button data-v="carriere" data-i18n="carriere">Carrière</button>
+    <button data-v="ajout" data-i18n="ajout">Ajouter un joueur</button>
+    <button data-v="reels" data-i18n="reels">Joueurs réels</button>
+    <button data-v="comparer" data-i18n="comparer">Comparer</button>
+    <button data-v="style" data-i18n="style">Style de jeu</button>
+  </nav>
+  <div class="themes" title="Changer le thème">
+    <button data-t="stade" style="background:#0f2c1f" title="Stade" aria-label="Thème stade"></button>
+    <button data-t="blanc" style="background:#ffffff" title="Blanc" aria-label="Thème blanc"></button>
+    <button data-t="nuit" style="background:#141923" title="Nuit" aria-label="Thème nuit"></button>
+  </div>
+  <button class="lang" id="lang" onclick="setLangue(lang==='fr'?'en':'fr')" title="Français / English">FR</button>
+  <button class="lang" onclick="ouvrirAide()" title="Aide" aria-label="Aide">?</button>
+  <button class="lang" onclick="apropos()" title="À propos" aria-label="À propos">ⓘ</button>
+</div></header>
+<main class="wrap" id="app"><div class="skel">Chargement de ScoutLink…</div></main>
+<footer data-i18n="footer">Prototype de démonstration : les jeunes talents sont fictifs, les profils réels viennent de sources web, l'analyse vidéo est simulée, le style de jeu vient d'un OCR local et les notes restent modifiables.</footer>
+<div id="toast"></div>
+<div id="aide" class="modal" onclick="if(event.target===this)fermerAide()">
+  <div class="modal-card">
+    <button class="x" style="float:right" onclick="fermerAide()" aria-label="Fermer">✕</button>
+    <h3 style="font-size:26px">Bienvenue sur ScoutLink</h3>
+    <p class="note">1. Ajoutez un joueur avec sa vidéo : l'analyse propose quatre notes (simulées). Vous pouvez les corriger ensuite dans sa fiche.</p>
+    <p class="note">2. Ouvrez la fiche pour suivre l'évolution de sa note, ajouter des saisons et écrire vos observations.</p>
+    <p class="note">3. Suivez un joueur avec l'étoile : les alertes apparaissent en haut du classement. Le bouton ⇄ ajoute au comparateur (3 maximum).</p>
+    <p class="note">4. Onglet Joueurs réels : recherche en ligne. Avec une clé API-Football, importez les saisons précédentes (les réponses sont mises en cache).</p>
+    <p class="note">5. Onglet Style de jeu : capturez l'écran de statistiques FIFA / EA FC. L'OCR pré-entraîné de Windows lit les chiffres et propose une fiche ; vous pouvez la corriger et l'enregistrer.</p>
+    <p class="note">6. Voix : cliquez sur 🎤 puis dites par exemple « ouvrir talents », « rechercher joueur Messi » ou « comparer Mbappé et Haaland ». Tout reste local.</p>
+    <p class="note">Raccourcis : Ctrl+N ajouter · Ctrl+T classement · Ctrl+R joueurs réels · Ctrl+Q quitter · F5 actualiser.</p>
+    <p class="note">Interface FR/EN via le bouton FR. Thèmes via les pastilles. Produit version <span id="aide-version">1.2.0</span>.</p>
+    <button class="btn" onclick="fermerAide()">C'est parti</button>
+  </div>
+</div>
+<div id="aide-voix" class="modal" onclick="if(event.target===this)fermerAideVoix()"></div>
+
+<div id="apropos" class="modal" onclick="if(event.target===this)fermerAPropos()">
+  <div class="modal-card">
+    <button class="x" style="float:right" onclick="fermerAPropos()" aria-label="Fermer">✕</button>
+    <h3 style="font-size:26px">À propos de ScoutLink</h3>
+    <p class="note">Version <b id="apropos-version">1.2.0</b> — application Windows locale, sans serveur ni compte en ligne.</p>
+    <p class="note">Analyse vidéo : <b id="apropos-simulation">simulée</b>. Les notes sont toujours modifiables dans la fiche du joueur.</p>
+    <p class="note">Données : <code id="apropos-donnees"></code></p>
+    <p class="note">Système : <span id="apropos-systeme"></span> · Runtime .NET <span id="apropos-runtime"></span></p>
+    <p class="note">Interface et documentation : consultez l'aide (bouton ?).</p>
+    <button class="btn" onclick="fermerAPropos()">Fermer</button>
+  </div>
+</div>
+<script src="app.js?v=1.2.0"></script>
+</body>
+</html>
+
