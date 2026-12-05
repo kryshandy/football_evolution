@@ -244,7 +244,12 @@ public class AlertesTests
         Assert.Equal(1, ServiceAlertes.ToutMarquerLu());
         Assert.Equal(0, ServiceAlertes.NonLues());
 
+        // Fichier corrompu avec copie de secours valide : restauration depuis le .bak.
         File.WriteAllText(Path.Combine(d, "alertes.json"), "{pas du json");
+        Assert.Single(ServiceAlertes.Alertes());
+        // Fichier et copie corrompus : repart de zéro (le fichier corrompu est mis de côté).
+        File.WriteAllText(Path.Combine(d, "alertes.json"), "{pas du json");
+        File.WriteAllText(Path.Combine(d, "alertes.json.bak"), "{pas du json");
         Assert.Empty(ServiceAlertes.Alertes());
     }
 

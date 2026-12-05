@@ -115,6 +115,11 @@ public static class ServiceMonde
                     Journal.Erreur("ClubElo indisponible (import poursuivi sans)", ex);
                 }
             }
+            else if (Base.Existe && Base.Meta().ContainsKey("clubelo_date"))
+            {
+                // ClubElo désactivé alors que la base en contient encore : reconstruction pour les retirer.
+                change = true;
+            }
             // Si une construction précédente a échoué après le téléchargement, les fichiers sont plus
             // récents que la base : on reconstruit même si le serveur répond « non modifié ».
             bool sourcesPlusRecentes = Base.Existe && ImportMonde.Fichiers

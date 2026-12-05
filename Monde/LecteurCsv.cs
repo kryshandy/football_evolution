@@ -1,4 +1,4 @@
-using System.IO.Compression;
+﻿using System.IO.Compression;
 using System.Text;
 
 /// <summary>
@@ -15,10 +15,18 @@ public sealed class LecteurCsv : IDisposable
     public IReadOnlyCollection<string> Colonnes => _index.Keys;
     public long LignesLues { get; private set; }
 
+    /// <summary>Longueur maximale d'un champ (caractères).</summary>
+    public const int TailleMaxChamp = 64 * 1024;
+    /// <summary>Nombre maximal de champs par enregistrement.</summary>
+    public const int NbMaxChamps = 512;
+    /// <summary>Enregistrements ignorés car hors limites.</summary>
+    public long EnregistrementsIgnores { get; private set; }
+
     public LecteurCsv(TextReader lecteur)
     {
         _lecteur = lecteur;
-        var entete = LireEnregistrement() ?? throw new InvalidDataException("Fichier CSV vide : en-tête absent.");
+        var entete = LireEnregistrement(out bool enteteInvalide) ?? throw new InvalidDataException("Fichier CSV vide : en-tête absent.");
+        if (enteteInvalide) throw new InvalidDataException("Fichier CSV invalide : en-tête hors limites.");
         _index = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         for (int i = 0; i < entete.Length; i++)
         {
@@ -48,11 +56,21 @@ public sealed class LecteurCsv : IDisposable
 
     public bool Suivant()
     {
-        var e = LireEnregistrement();
-        if (e == null) return false;
-        _ligne = e;
-        LignesLues++;
-        return true;
+        while (true)
+        {
+            var e = LireEnregistrement(out bool invalide);
+            if (e == null) return false;
+            if (invalide)
+            {
+                EnregistrementsIgnores++;
+                if (EnregistrementsIgnores == 1)
+                    Journal.Info($"CSV : enregistrement ignoré (champ de plus de {TailleMaxChamp} caractères ou plus de {NbMaxChamps} champs) ; les suivants seront comptés sans nouveau message.");
+                continue;
+            }
+            _ligne = e;
+            LignesLues++;
+            return true;
+        }
     }
 
     public string Texte(string colonne) =>
@@ -74,11 +92,27 @@ public sealed class LecteurCsv : IDisposable
         return n is long v && v is >= int.MinValue and <= int.MaxValue ? (int)v : defaut;
     }
 
-    private string[]? LireEnregistrement()
+    /// <summary>Lit un enregistrement ; <paramref name="invalide"/> vaut true si un champ ou l'enregistrement dépasse les limites.</summary>
+    private string[]? LireEnregistrement(out bool invalide)
     {
         var champs = new List<string>();
         var champ = new StringBuilder();
         bool entreGuillemets = false, quelqueChose = false;
+        bool depasse = false;
+        invalide = false;
+
+        void Ajouter(char ch)
+        {
+            if (champ.Length >= TailleMaxChamp) depasse = true;
+            else champ.Append(ch);
+        }
+
+        void Terminer()
+        {
+            if (champs.Count >= NbMaxChamps) depasse = true;
+            else champs.Add(champ.ToString());
+            champ.Clear();
+        }
 
         while (true)
         {
@@ -86,8 +120,8 @@ public sealed class LecteurCsv : IDisposable
             if (c == -1)
             {
                 if (!quelqueChose) return null;
-                champs.Add(champ.ToString());
-                return champs.ToArray();
+                Terminer();
+                { invalide = depasse; return champs.ToArray(); }
             }
             quelqueChose = true;
             char ch = (char)c;
@@ -96,25 +130,25 @@ public sealed class LecteurCsv : IDisposable
             {
                 if (ch == '"')
                 {
-                    if (_lecteur.Peek() == '"') { _lecteur.Read(); champ.Append('"'); }
+                    if (_lecteur.Peek() == '"') { _lecteur.Read(); Ajouter('"'); }
                     else entreGuillemets = false;
                 }
-                else champ.Append(ch);
+                else Ajouter(ch);
                 continue;
             }
 
             switch (ch)
             {
                 case '"': entreGuillemets = true; break;
-                case ',': champs.Add(champ.ToString()); champ.Clear(); break;
+                case ',': Terminer(); break;
                 case '\r':
                     if (_lecteur.Peek() == '\n') _lecteur.Read();
-                    champs.Add(champ.ToString());
-                    return champs.ToArray();
+                    Terminer();
+                    { invalide = depasse; return champs.ToArray(); }
                 case '\n':
-                    champs.Add(champ.ToString());
-                    return champs.ToArray();
-                default: champ.Append(ch); break;
+                    Terminer();
+                    { invalide = depasse; return champs.ToArray(); }
+                default: Ajouter(ch); break;
             }
         }
     }
