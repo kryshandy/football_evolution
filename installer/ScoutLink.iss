@@ -1,4 +1,4 @@
-; Installateur Windows de ScoutLink (Inno Setup 6).
+﻿; Installateur Windows de ScoutLink (Inno Setup 6).
 ; Compilé par build-setup.ps1 à partir du dossier publish\ScoutLink (publication classique, pas d'exe auto-extractible).
 ; Installation par utilisateur : aucun droit administrateur requis, aucune clé de registre « Run »,
 ; aucun service, aucune tâche planifiée : seulement des fichiers et des raccourcis.
