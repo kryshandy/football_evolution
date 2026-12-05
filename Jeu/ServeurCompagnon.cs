@@ -3,6 +3,7 @@ using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using ScoutLink.Ui;
 
 /// <summary>Type d'image accepté par le compagnon mobile (détecté par la signature des octets).</summary>
 public enum TypeImageCompagnon { Inconnu, Jpeg, Png, Heic }
@@ -203,7 +204,7 @@ public sealed class ServeurCompagnon : IDisposable
         return b[0] == 10 || (b[0] == 172 && b[1] is >= 16 and <= 31) || (b[0] == 192 && b[1] == 168) || (b[0] == 169 && b[1] == 254);
     }
 
-    private static readonly byte[] CorpsIntrouvable = Encoding.UTF8.GetBytes("Introuvable.");
+    private static readonly byte[] CorpsIntrouvable = Encoding.UTF8.GetBytes(L.T("Introuvable."));
 
     private async Task ClientAsync(TcpClient client, CancellationToken arret)
     {
@@ -218,7 +219,7 @@ public sealed class ServeurCompagnon : IDisposable
         int n = 0, fin = -1;
         while (fin < 0)
         {
-            if (n == tampon.Length) { await Texte(flux, 431, "En-têtes trop volumineux.", cts.Token); return; }
+            if (n == tampon.Length) { await Texte(flux, 431, L.T("En-têtes trop volumineux."), cts.Token); return; }
             int r = await flux.ReadAsync(tampon.AsMemory(n), cts.Token).ConfigureAwait(false);
             if (r == 0) return;
             int debut = Math.Max(0, n - 3);
@@ -229,7 +230,7 @@ public sealed class ServeurCompagnon : IDisposable
         var lignes = Encoding.Latin1.GetString(tampon, 0, fin).Split("\r\n");
         var requete = lignes[0].Split(' ');
         if (requete.Length != 3 || !requete[2].StartsWith("HTTP/1.", StringComparison.Ordinal))
-        { await Texte(flux, 400, "Requête invalide.", cts.Token); return; }
+        { await Texte(flux, 400, L.T("Requête invalide."), cts.Token); return; }
         string methode = requete[0], cible = requete[1];
         long longueur = -1;
         bool chunked = false;
@@ -247,7 +248,7 @@ public sealed class ServeurCompagnon : IDisposable
         var seg = chemin.TrimStart('/').Split('/', 3);
         string jeton = _jeton;
         if (!_limiteGlobal.Autoriser(pair.ToString()))
-        { await Texte(flux, 429, "Trop de requêtes.", cts.Token); return; }
+        { await Texte(flux, 429, L.T("Trop de requêtes."), cts.Token); return; }
         string action = seg.Length > 1 ? seg[1] : "";
         if (!JetonCompagnon.Valider(jeton, seg[0]) || seg.Length > 2 || action is not ("" or "upload"))
         { await ReponseAsync(flux, 404, "text/plain; charset=utf-8", CorpsIntrouvable, cts.Token); return; }
@@ -255,7 +256,7 @@ public sealed class ServeurCompagnon : IDisposable
 
         if (action == "")
         {
-            if (methode != "GET") { await Texte(flux, 405, "Méthode non autorisée.", cts.Token); return; }
+            if (methode != "GET") { await Texte(flux, 405, L.T("Méthode non autorisée."), cts.Token); return; }
             string nonce = Convert.ToBase64String(RandomNumberGenerator.GetBytes(16));
             var page = Encoding.UTF8.GetBytes(PageMobile.Html(nonce, "/" + jeton + "/upload", TailleMax / (1024 * 1024)));
             await ReponseAsync(flux, 200, "text/html; charset=utf-8", page, cts.Token, nonce);
@@ -263,10 +264,10 @@ public sealed class ServeurCompagnon : IDisposable
         }
 
         // --- upload
-        if (methode != "POST") { await Texte(flux, 405, "Méthode non autorisée.", cts.Token); return; }
+        if (methode != "POST") { await Texte(flux, 405, L.T("Méthode non autorisée."), cts.Token); return; }
         if (!_limiteUpload.Autoriser(pair.ToString()))
-        { await Json(flux, 429, ResultatPhoto.Erreur("Trop de photos envoyées en peu de temps. Patientez une minute."), cts.Token); return; }
-        if (chunked || longueur == -1) { await Json(flux, 411, ResultatPhoto.Erreur("Envoi invalide (taille manquante)."), cts.Token); return; }
+        { await Json(flux, 429, ResultatPhoto.Erreur(L.T("Trop de photos envoyées en peu de temps. Patientez une minute.")), cts.Token); return; }
+        if (chunked || longueur == -1) { await Json(flux, 411, ResultatPhoto.Erreur(L.T("Envoi invalide (taille manquante).")), cts.Token); return; }
         if (longueur < 0 || longueur > TailleMax)
         { await Json(flux, 413, ResultatPhoto.Erreur($"Photo trop volumineuse ({TailleMax / (1024 * 1024)} Mo maximum)."), cts.Token); return; }
 
@@ -284,9 +285,9 @@ public sealed class ServeurCompagnon : IDisposable
 
         var type = ValidationImageCompagnon.Detecter(corps);
         if (type == TypeImageCompagnon.Heic)
-        { await Json(flux, 415, ResultatPhoto.Erreur("Format HEIC non pris en charge. Réglez l'appareil photo sur « Le plus compatible » (JPEG) et réessayez."), cts.Token); return; }
+        { await Json(flux, 415, ResultatPhoto.Erreur(L.T("Format HEIC non pris en charge. Réglez l'appareil photo sur « Le plus compatible » (JPEG) et réessayez.")), cts.Token); return; }
         if (type == TypeImageCompagnon.Inconnu)
-        { await Json(flux, 415, ResultatPhoto.Erreur("Ce fichier n'est pas une photo JPEG ou PNG."), cts.Token); return; }
+        { await Json(flux, 415, ResultatPhoto.Erreur(L.T("Ce fichier n'est pas une photo JPEG ou PNG.")), cts.Token); return; }
 
         Interlocked.Increment(ref _photos);
         Changement?.Invoke();
@@ -300,7 +301,7 @@ public sealed class ServeurCompagnon : IDisposable
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             Journal.Erreur("Compagnon mobile : analyse", ex);
-            res = ResultatPhoto.Erreur("L'analyse de la photo a échoué sur le PC.");
+            res = ResultatPhoto.Erreur(L.T("L'analyse de la photo a échoué sur le PC."));
         }
         Activite();
         Changement?.Invoke();

@@ -1,4 +1,5 @@
 using System.Globalization;
+using ScoutLink.Ui;
 
 /// <summary>Types de règles d'alerte sur les données réelles (les blessures ne sont pas dans les données ouvertes).</summary>
 public enum TypeRegleAlerte { SeuilForme, VariationForme, VariationValeur, Transfert, EntreeTop }
@@ -61,24 +62,24 @@ public sealed class RegleAlerte
 
     public string DescriptionCondition()
     {
-        string sens = Sens switch { SensAlerte.Hausse => "hausse", SensAlerte.Baisse => "baisse", _ => "hausse ou baisse" };
+        string sens = Sens switch { SensAlerte.Hausse => L.T("hausse"), SensAlerte.Baisse => L.T("baisse"), _ => L.T("hausse ou baisse") };
         return Type switch
         {
-            TypeRegleAlerte.SeuilForme => Sens == SensAlerte.Baisse ? $"Forme qui passe sous {Seuil}"
-                : Sens == SensAlerte.Hausse ? $"Forme qui dépasse {Seuil}" : $"Forme qui franchit {Seuil}",
-            TypeRegleAlerte.VariationForme => $"Forme en {sens} d'au moins {Seuil} points",
-            TypeRegleAlerte.VariationValeur => $"Valeur marchande en {sens} d'au moins {Seuil} %",
-            TypeRegleAlerte.Transfert => "Changement de club (transfert détecté)",
-            TypeRegleAlerte.EntreeTop => "Entrée dans le " + PorteeTop() + " de la forme",
+            TypeRegleAlerte.SeuilForme => Sens == SensAlerte.Baisse ? L.F("Forme qui passe sous {0}", Seuil)
+                : Sens == SensAlerte.Hausse ? L.F("Forme qui dépasse {0}", Seuil) : L.F("Forme qui franchit {0}", Seuil),
+            TypeRegleAlerte.VariationForme => L.F("Forme en {0} d'au moins {1} points", sens, Seuil),
+            TypeRegleAlerte.VariationValeur => L.F("Valeur marchande en {0} d'au moins {1} %", sens, Seuil),
+            TypeRegleAlerte.Transfert => L.T("Changement de club (transfert détecté)"),
+            TypeRegleAlerte.EntreeTop => L.F("Entrée dans le {0} de la forme", PorteeTop()),
             _ => Type.ToString()
         };
     }
 
     public string DescriptionCible() => Cible switch
     {
-        CibleAlerte.Joueur => NomJoueur.Length > 0 ? NomJoueur : "joueur n° " + JoueurId.ToString(CultureInfo.InvariantCulture),
-        CibleAlerte.Suivis => "mes joueurs suivis",
-        _ => Filtres() is { Length: > 0 } f ? "filtre : " + f : "tous les joueurs"
+        CibleAlerte.Joueur => NomJoueur.Length > 0 ? NomJoueur : L.F("joueur n° {0}", JoueurId.ToString(CultureInfo.InvariantCulture)),
+        CibleAlerte.Suivis => L.T("mes joueurs suivis"),
+        _ => Filtres() is { Length: > 0 } f ? L.F("filtre : {0}", f) : L.T("tous les joueurs")
     };
 
     public string Description() => DescriptionCondition() + " · " + DescriptionCible();
@@ -91,7 +92,7 @@ public sealed class RegleAlerte
     }.Where(s => s.Length > 0));
 
     /// <summary>« top 100 mondial » ou « top 50 (Attaquant, France) ».</summary>
-    public string PorteeTop() => $"top {Seuil} " + (Filtres() is { Length: > 0 } f ? "(" + f + ")" : "mondial");
+    public string PorteeTop() => L.F("top {0} ", Seuil) + (Filtres() is { Length: > 0 } f ? "(" + f + ")" : L.T("mondial"));
 
     /// <summary>Le joueur entre-t-il dans le périmètre des filtres poste / pays / compétition ?</summary>
     public bool Correspond(EtatJoueurMonde e) =>
@@ -126,7 +127,7 @@ public static class EvaluateurAlertes
     /// <summary>Au-delà, une règle trop large (ex. « tous les joueurs ») ne noie pas l'utilisateur.</summary>
     public const int MaxParRegle = 50;
 
-    private static readonly CultureInfo Fr = CultureInfo.GetCultureInfo("fr-FR");
+    private static CultureInfo Fr => L.Culture;
 
     public static List<AlerteMonde> Evaluer(IEnumerable<RegleAlerte> regles, InstantaneForme precedent, InstantaneForme courant, IReadOnlySet<long> suivis)
     {
@@ -178,8 +179,8 @@ public static class EvaluateurAlertes
                 return new AlerteMonde
                 {
                     JoueurId = c.Id, Nom = c.Nom, Niveau = monte ? "Accent" : "Attention", Ampleur = Math.Abs(c.Indice - p.Indice),
-                    Message = monte ? $"{c.Nom} dépasse {r.Seuil} de forme ({p.Indice} → {c.Indice})."
-                                    : $"{c.Nom} passe sous {r.Seuil} de forme ({p.Indice} → {c.Indice})."
+                    Message = monte ? L.F("{0} dépasse {1} de forme ({2} → {3}).", c.Nom, r.Seuil, p.Indice, c.Indice)
+                                    : L.F("{0} passe sous {1} de forme ({2} → {3}).", c.Nom, r.Seuil, p.Indice, c.Indice)
                 };
             }
             case TypeRegleAlerte.VariationForme:
@@ -189,7 +190,7 @@ public static class EvaluateurAlertes
                 return new AlerteMonde
                 {
                     JoueurId = c.Id, Nom = c.Nom, Niveau = d > 0 ? "Accent" : "Attention", Ampleur = Math.Abs(d),
-                    Message = $"{c.Nom} : forme {(d > 0 ? "+" : "−")}{Math.Abs(d)} points ({p.Indice} → {c.Indice})."
+                    Message = L.F("{0} : forme {1}{2} points ({3} → {4}).", c.Nom, d > 0 ? "+" : "−", Math.Abs(d), p.Indice, c.Indice)
                 };
             }
             case TypeRegleAlerte.VariationValeur:
@@ -200,14 +201,14 @@ public static class EvaluateurAlertes
                 return new AlerteMonde
                 {
                     JoueurId = c.Id, Nom = c.Nom, Niveau = pct > 0 ? "Accent" : "Attention", Ampleur = Math.Abs(pct),
-                    Message = $"{c.Nom} : valeur {(pct > 0 ? "+" : "−")}{Math.Abs(pct).ToString("0", Fr)} % ({Euros(p.ValeurEur)} → {Euros(c.ValeurEur)})."
+                    Message = L.F("{0} : valeur {1}{2} % ({3} → {4}).", c.Nom, pct > 0 ? "+" : "−", Math.Abs(pct).ToString("0", Fr), Euros(p.ValeurEur), Euros(c.ValeurEur))
                 };
             }
             case TypeRegleAlerte.Transfert:
             {
                 // Un club inconnu (0) n'est pas un transfert : on évite les faux positifs des données incomplètes.
                 if (p.ClubId <= 0 || c.ClubId <= 0 || p.ClubId == c.ClubId) return null;
-                string avant = p.Club.Length > 0 ? p.Club : "club précédent", apres = c.Club.Length > 0 ? c.Club : "nouveau club";
+                string avant = p.Club.Length > 0 ? p.Club : L.T("club précédent"), apres = c.Club.Length > 0 ? c.Club : L.T("nouveau club");
                 return new AlerteMonde
                 {
                     JoueurId = c.Id, Nom = c.Nom, Niveau = "Info", Ampleur = c.ValeurEur,
@@ -234,7 +235,7 @@ public static class EvaluateurAlertes
             yield return new AlerteMonde
             {
                 JoueurId = c.Id, Nom = c.Nom, Niveau = "Accent", Ampleur = r.Seuil - rang + 1,
-                Message = $"{c.Nom} entre dans le {r.PorteeTop()} de la forme (rang {rang}, indice {c.Indice})."
+                Message = L.F("{0} entre dans le {1} de la forme (rang {2}, indice {3}).", c.Nom, r.PorteeTop(), rang, c.Indice)
             };
         }
     }

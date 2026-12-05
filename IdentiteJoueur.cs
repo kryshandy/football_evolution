@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using ScoutLink.Ui;
 
 /// <summary>
 /// Règles d'identité et de fusion des joueurs importés depuis le web.
@@ -73,7 +74,7 @@ public static class IdentiteJoueur
     {
         if (string.IsNullOrWhiteSpace(origine)) return false;
         string aujourdHui = DateTime.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-        string texte = "Mise à jour depuis " + origine + (string.IsNullOrWhiteSpace(details) ? "" : " (" + details + ")");
+        string texte = L.F("Mise à jour depuis {0}", origine) + (string.IsNullOrWhiteSpace(details) ? "" : " (" + details + ")");
         if (joueur.Commentaires.Any(c =>
                 c.Date.StartsWith(aujourdHui, StringComparison.Ordinal) &&
                 c.Texte.Contains(origine, StringComparison.OrdinalIgnoreCase)))

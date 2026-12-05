@@ -2,6 +2,7 @@ using System.Globalization;
 using PdfSharp;
 using PdfSharp.Drawing;
 using PdfSharp.Pdf;
+using ScoutLink.Ui;
 
 namespace ScoutLink.Rapports;
 
@@ -160,7 +161,7 @@ internal sealed class MisePageur : IDisposable
             double r = Largeur - Marge;
             _g.DrawEllipse(new XSolidBrush(CouleursPdf.Accent), r - 62, 14, 62, 62);
             TexteCentre(droite, r - 31, 26, Police(22, true), XColors.White);
-            TexteCentre("forme /100", r - 31, 54, Police(7.5), XColors.White);
+            TexteCentre(L.T("forme /100"), r - 31, 54, Police(7.5), XColors.White);
         }
         _y = h + 32;
     }

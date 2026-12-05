@@ -68,7 +68,7 @@ public static class U
 
     /// <summary>Petit titre de section en capitales.</summary>
     public static TextBlock Section(string texte) =>
-        new TextBlock { Text = texte.ToUpper(CultureInfo.CurrentCulture), FontSize = Theme.TailleXs, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 10) }.Couleur("Texte2");
+        new TextBlock { Text = texte.ToUpper(L.Culture), FontSize = Theme.TailleXs, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 10) }.Couleur("Texte2");
 
     public static TextBlock Nombre(string texte, double taille = Theme.Taille3Xl, string couleur = "Texte") =>
         new TextBlock { Text = texte, FontSize = taille, FontWeight = FontWeights.SemiBold, FontFamily = Theme.PoliceTitre }.Couleur(couleur);
@@ -318,12 +318,12 @@ public static class U
     public static string Euros(long v) => v switch
     {
         <= 0 => "—",
-        >= 1_000_000 => (v / 1_000_000.0).ToString(v >= 10_000_000 ? "0" : "0.#", CultureInfo.GetCultureInfo("fr-FR")) + " M€",
-        >= 1_000 => (v / 1_000.0).ToString("0", CultureInfo.GetCultureInfo("fr-FR")) + " k€",
-        _ => v.ToString(CultureInfo.GetCultureInfo("fr-FR")) + " €"
+        >= 1_000_000 => (v / 1_000_000.0).ToString(v >= 10_000_000 ? "0" : "0.#", L.Culture) + " M€",
+        >= 1_000 => (v / 1_000.0).ToString("0", L.Culture) + " k€",
+        _ => v.ToString(L.Culture) + " €"
     };
 
-    public static string Signe(double v) => (v > 0 ? "+" : "") + v.ToString("0", CultureInfo.GetCultureInfo("fr-FR")) + " %";
+    public static string Signe(double v) => (v > 0 ? "+" : "") + v.ToString("0", L.Culture) + " %";
 
     public static void OuvrirUrl(string url)
     {

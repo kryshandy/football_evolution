@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
+using ScoutLink.Ui;
 
 /// <summary>Progression d'un import, diffusée à l'interface.</summary>
 public sealed record ProgressionImport(string Etape, int Pourcent, string Message);
@@ -34,7 +35,7 @@ public static class ImportMonde
         foreach (string nom in Fichiers)
         {
             ct.ThrowIfCancellationRequested();
-            p?.Report(new ProgressionImport("telechargement", 2 + i * 8, $"Téléchargement de {nom}…"));
+            p?.Report(new ProgressionImport("telechargement", 2 + i * 8, L.F("Téléchargement de {0}…", nom)));
             string cible = Path.Combine(dossier, nom);
             using var req = new HttpRequestMessage(HttpMethod.Get, urlBase.TrimEnd('/') + "/" + nom);
             if (File.Exists(cible) && meta.TryGetValue(nom, out var m))
@@ -48,7 +49,7 @@ public static class ImportMonde
             using var rep = await ConnexionWeb.Http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cts.Token);
             if (rep.StatusCode == HttpStatusCode.NotModified) { i++; continue; }
             if (!rep.IsSuccessStatusCode)
-                throw new HttpRequestException($"{nom} : le serveur a répondu {(int)rep.StatusCode} ({rep.ReasonPhrase}).");
+                throw new HttpRequestException(L.F("{0} : le serveur a répondu {1} ({2}).", nom, (int)rep.StatusCode, rep.ReasonPhrase));
 
             string tmp = cible + ".part";
             await using (var src = await rep.Content.ReadAsStreamAsync(cts.Token))
@@ -95,7 +96,7 @@ public static class ImportMonde
     {
         foreach (string f in new[] { "players.csv.gz", "appearances.csv.gz" })
             if (Trouver(dossier, f) == null)
-                throw new FileNotFoundException($"Fichier requis introuvable dans {dossier} : {f} (ou {f[..^3]}).");
+                throw new FileNotFoundException(L.F("Fichier requis introuvable dans {0} : {1} (ou {2}).", dossier, f, f[..^3]));
 
         string tmp = cheminBase + ".construction";
         if (File.Exists(tmp)) File.Delete(tmp);
@@ -121,7 +122,7 @@ public static class ImportMonde
             var (apps, reference) = ImporterApparitions(c, dossier, coefs, p, stats, ct, elos);
             CalculerForme(c, postes, apps, valos, reference, p, ct);
 
-            p?.Report(new ProgressionImport("index", 96, "Création des index…"));
+            p?.Report(new ProgressionImport("index", 96, L.T("Création des index…")));
             Executer(c, BaseMonde.Index);
             using (var tx = c.BeginTransaction())
             {
@@ -153,7 +154,7 @@ public static class ImportMonde
             catch (IOException) when (essai < 20) { Thread.Sleep(250); }
             catch (UnauthorizedAccessException) when (essai < 20) { Thread.Sleep(250); }
         }
-        p?.Report(new ProgressionImport("construit", 99, $"{stats.Joueurs:N0} joueurs importés."));
+        p?.Report(new ProgressionImport("construit", 99, L.F("{0:N0} joueurs importés.", stats.Joueurs)));
         return stats;
     }
 
@@ -182,7 +183,7 @@ public static class ImportMonde
         var coefs = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
         string? f = Trouver(dossier, "competitions.csv.gz");
         if (f == null) return coefs;
-        p?.Report(new ProgressionImport("competitions", 45, "Compétitions…"));
+        p?.Report(new ProgressionImport("competitions", 45, L.T("Compétitions…")));
         using var csv = LecteurCsv.Ouvrir(f);
         csv.Exiger("competitions.csv", "competition_id");
         using var tx = c.BeginTransaction();
@@ -238,7 +239,7 @@ public static class ImportMonde
 
     private static Dictionary<long, FamillePoste> ImporterJoueurs(SqliteConnection c, string dossier, IProgress<ProgressionImport>? p, StatsImport stats, CancellationToken ct)
     {
-        p?.Report(new ProgressionImport("joueurs", 50, "Joueurs…"));
+        p?.Report(new ProgressionImport("joueurs", 50, L.T("Joueurs…")));
         var postes = new Dictionary<long, FamillePoste>();
         using var csv = LecteurCsv.Ouvrir(Trouver(dossier, "players.csv.gz")!);
         csv.Exiger("players.csv", "player_id", "name");
@@ -286,7 +287,7 @@ $club_id,$club,$comp,$val,$valmax,$photo,$url,$saison,$contrat,$sel,$butsel)";
         var parJoueur = new Dictionary<long, List<Valorisation>>();
         string? f = Trouver(dossier, "player_valuations.csv.gz");
         if (f == null) return parJoueur;
-        p?.Report(new ProgressionImport("valeurs", 58, "Valeurs marchandes…"));
+        p?.Report(new ProgressionImport("valeurs", 58, L.T("Valeurs marchandes…")));
         using var csv = LecteurCsv.Ouvrir(f);
         csv.Exiger("player_valuations.csv", "player_id", "date", "market_value_in_eur");
         using var tx = c.BeginTransaction();
@@ -318,7 +319,7 @@ $club_id,$club,$comp,$val,$valmax,$photo,$url,$saison,$contrat,$sel,$butsel)";
         var contextes = elos is { Count: > 0 } ? new Dictionary<long, List<ContexteMatch>>() : null;
         // Deux passes légères : la 1re trouve la date la plus récente (référence), la 2e agrège.
         string f = Trouver(dossier, "appearances.csv.gz")!;
-        p?.Report(new ProgressionImport("apparitions", 62, "Analyse des matchs…"));
+        p?.Report(new ProgressionImport("apparitions", 62, L.T("Analyse des matchs…")));
         DateOnly reference = DateOnly.MinValue;
         using (var csv = LecteurCsv.Ouvrir(f))
         {
@@ -334,7 +335,7 @@ $club_id,$club,$comp,$val,$valmax,$photo,$url,$saison,$contrat,$sel,$butsel)";
 
         var recentes = new Dictionary<long, List<Apparition>>();
         var saisons = new Dictionary<(long, string), int[]>(); // matchs, minutes, buts, passes, jaunes, rouges
-        p?.Report(new ProgressionImport("apparitions", 70, "Agrégation des saisons…"));
+        p?.Report(new ProgressionImport("apparitions", 70, L.T("Agrégation des saisons…")));
 
         using (var csv = LecteurCsv.Ouvrir(f))
         using (var tx = c.BeginTransaction())
@@ -352,7 +353,7 @@ $club_id,$club,$comp,$val,$valmax,$photo,$url,$saison,$contrat,$sel,$butsel)";
                 if ((csv.LignesLues & 0xFFFF) == 0)
                 {
                     ct.ThrowIfCancellationRequested();
-                    p?.Report(new ProgressionImport("apparitions", 70 + (int)Math.Min(18, csv.LignesLues / 120_000), $"{csv.LignesLues:N0} apparitions lues…"));
+                    p?.Report(new ProgressionImport("apparitions", 70 + (int)Math.Min(18, csv.LignesLues / 120_000), L.F("{0:N0} apparitions lues…", csv.LignesLues)));
                 }
                 if (csv.Entier("player_id") is not long j) continue;
                 string ds = csv.Texte("date").Split(' ')[0];
@@ -382,12 +383,12 @@ $club_id,$club,$comp,$val,$valmax,$photo,$url,$saison,$contrat,$sel,$butsel)";
         }
         if (contextes != null)
         {
-            p?.Report(new ProgressionImport("apparitions", 88, "Force des adversaires (ClubElo)…"));
+            p?.Report(new ProgressionImport("apparitions", 88, L.T("Force des adversaires (ClubElo)…")));
             int n = ClubElo.AppliquerAdversaires(recentes, contextes, elos!);
-            Journal.Info($"ClubElo : {n:N0} apparitions récentes ajustées selon la force de l'adversaire.");
+            Journal.Info(L.F("ClubElo : {0:N0} apparitions récentes ajustées selon la force de l'adversaire.", n));
         }
 
-        p?.Report(new ProgressionImport("saisons", 88, $"{saisons.Count:N0} saisons-joueurs…"));
+        p?.Report(new ProgressionImport("saisons", 88, L.F("{0:N0} saisons-joueurs…", saisons.Count)));
         using (var tx = c.BeginTransaction())
         using (var cmd = c.CreateCommand())
         {
@@ -409,7 +410,7 @@ $club_id,$club,$comp,$val,$valmax,$photo,$url,$saison,$contrat,$sel,$butsel)";
         Dictionary<long, List<Apparition>> apps, Dictionary<long, List<Valorisation>> valos, DateOnly reference,
         IProgress<ProgressionImport>? p, CancellationToken ct)
     {
-        p?.Report(new ProgressionImport("forme", 91, "Calcul de l'indice de forme…"));
+        p?.Report(new ProgressionImport("forme", 91, L.T("Calcul de l'indice de forme…")));
         var resultats = new List<(long Id, ComposantesForme F)>(postes.Count);
         foreach (var (id, famille) in postes)
         {

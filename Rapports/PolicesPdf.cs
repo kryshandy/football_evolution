@@ -1,4 +1,5 @@
 using PdfSharp.Fonts;
+using ScoutLink.Ui;
 
 namespace ScoutLink.Rapports;
 
@@ -62,7 +63,7 @@ public sealed class PolicesPdf : IFontResolver
         int variante = int.Parse(faceName[(faceName.IndexOf('#', StringComparison.Ordinal) + 1)..], System.Globalization.CultureInfo.InvariantCulture);
         string? chemin = Fichier(variante);
         if (chemin == null)
-            throw new FileNotFoundException("Aucune police compatible (Segoe UI, Arial, Calibri, Tahoma) dans le dossier des polices de Windows : " + Dossier);
+            throw new FileNotFoundException(L.F("Aucune police compatible (Segoe UI, Arial, Calibri, Tahoma) dans le dossier des polices de Windows : {0}", Dossier));
         return File.ReadAllBytes(chemin);
     }
 }

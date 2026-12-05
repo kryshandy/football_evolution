@@ -53,7 +53,7 @@ public sealed class Tableau : Border
         {
             if (c.Tri == _triActif) t.Text += _triDescendant ? "  ▼" : "  ▲";
             t.Cursor = Cursors.Hand;
-            t.ToolTip = "Trier par " + c.Titre.ToLowerInvariant();
+            t.ToolTip = L.F("Trier par {0}", c.Titre.ToLowerInvariant());
             t.MouseLeftButtonUp += (_, _) =>
             {
                 _triDescendant = c.Tri == _triActif ? !_triDescendant : true;

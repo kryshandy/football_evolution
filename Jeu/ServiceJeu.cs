@@ -1,6 +1,7 @@
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.Globalization;
+using ScoutLink.Ui;
 
 /// <summary>Capture effectuée pendant une session de jeu, en attente de validation ou déjà enregistrée.</summary>
 public sealed record CaptureJeu(int Id, string Date, string Jeu, string Origine, AnalyseStyleJeuOcr? Analyse, int Confiance, bool Enregistree, int? SessionId, string? Erreur);
@@ -58,7 +59,7 @@ public static class ServiceJeu
             {
                 Interlocked.Exchange(ref _enCours, 0);
                 Ajouter(new CaptureJeu(0, Maintenant(), "?", "raccourci", null, 0, false, null, ex.Message));
-                Notifier?.Invoke("Capture impossible", ex.Message);
+                Notifier?.Invoke(L.T("Capture impossible"), ex.Message);
                 return;
             }
             try { await TraiterAsync(image, jeu, "raccourci", null).ConfigureAwait(false); }
@@ -85,16 +86,16 @@ public static class ServiceJeu
                 sessionId = StyleJeuService.Ajouter(eval, 0, eval.NomJoueur!).Id;
             }
             var c = Ajouter(new CaptureJeu(0, Maintenant(), jeu, origine, analyse, analyse.Confiance, auto, sessionId, null));
-            Notifier?.Invoke(auto ? "Statistiques enregistrées" : "Statistiques lues — à valider",
-                $"{jeu} · confiance {analyse.Confiance} %" + (analyse.Incoherences.Count > 0 ? $" · {analyse.Incoherences.Count} incohérence(s)" : "")
-                + (auto ? "" : " · ouvrez ScoutLink › Mode jeu pour valider."));
+            Notifier?.Invoke(auto ? L.T("Statistiques enregistrées") : L.T("Statistiques lues — à valider"),
+                L.F("{0} · confiance {1} %", jeu, analyse.Confiance) + (analyse.Incoherences.Count > 0 ? L.F(" · {0} incohérence(s)", analyse.Incoherences.Count) : "")
+                + (auto ? "" : L.T(" · ouvrez ScoutLink › Mode jeu pour valider.")));
             return c;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             Journal.Erreur("Traitement capture de jeu", ex);
-            var c = Ajouter(new CaptureJeu(0, Maintenant(), jeu, origine, null, 0, false, null, "Lecture OCR impossible : " + ex.Message));
-            Notifier?.Invoke("Lecture impossible", ex.Message);
+            var c = Ajouter(new CaptureJeu(0, Maintenant(), jeu, origine, null, 0, false, null, L.F("Lecture OCR impossible : {0}", ex.Message)));
+            Notifier?.Invoke(L.T("Lecture impossible"), ex.Message);
             return c;
         }
     }

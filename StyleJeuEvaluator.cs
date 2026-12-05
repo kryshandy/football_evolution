@@ -1,3 +1,4 @@
+using ScoutLink.Ui;
 /// <summary>
 /// Moteur d'évaluation déterministe du style de jeu FIFA/EA FC.
 /// Toutes les règles sont transparentes, configurables et sans entraînement ML.
@@ -50,10 +51,10 @@ public static class StyleJeuEvaluator
         var forces = Forces(s);
         var faiblesses = Faiblesses(s);
         if (forces.Count == 0 && faiblesses.Count == 0)
-            return "Style équilibré, sans dominante ni faiblesse marquée.";
+            return L.T("Style équilibré, sans dominante ni faiblesse marquée.");
         var parties = new List<string>();
-        if (forces.Count > 0) parties.Add("Fort sur : " + string.Join(", ", forces));
-        if (faiblesses.Count > 0) parties.Add("À travailler : " + string.Join(", ", faiblesses));
+        if (forces.Count > 0) parties.Add(L.F("Fort sur : {0}", string.Join(", ", forces.Select(x => L.T(x)))));
+        if (faiblesses.Count > 0) parties.Add(L.F("À travailler : {0}", string.Join(", ", faiblesses.Select(x => L.T(x)))));
         return string.Join(". ", parties) + ".";
     }
 

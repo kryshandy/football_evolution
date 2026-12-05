@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using ScoutLink.Ui;
 
 public class ApiException : Exception
 {
@@ -115,7 +116,7 @@ public static class ApiFootball
                     if (erreurApi != null)
                     {
                         string m = MessageHttp(200, erreurApi);
-                        throw new ApiException(m.StartsWith("Erreur API-Football", StringComparison.Ordinal) ? "API-Football : " + erreurApi : m);
+                        throw new ApiException(m == L.F("Erreur API-Football (HTTP {0}).", 200) ? L.F("API-Football : {0}", erreurApi) : m);
                     }
                 }
                 CacheApi.Ecrire(cleCache, contenu);
@@ -129,22 +130,22 @@ public static class ApiFootball
             }
         }
         if (dernier is TaskCanceledException)
-            throw new ApiException("L'API-Football met trop de temps à répondre. Vérifiez votre connexion et réessayez.");
+            throw new ApiException(L.T("L'API-Football met trop de temps à répondre. Vérifiez votre connexion et réessayez."));
         if (dernier is HttpRequestException)
-            throw new ApiException("Connexion impossible à l'API-Football. Vérifiez votre accès internet.");
-        throw new ApiException("Réponse API-Football invalide ou inattendue.");
+            throw new ApiException(L.T("Connexion impossible à l'API-Football. Vérifiez votre accès internet."));
+        throw new ApiException(L.T("Réponse API-Football invalide ou inattendue."));
     }
 
     private static string MessageHttp(int code, string contenu)
     {
         string bas = contenu.ToLowerInvariant();
         if (code == 429 || bas.Contains("rate limit") || bas.Contains("quota"))
-            return "Quota API-Football dépassé. Réessayez plus tard ou demain.";
+            return L.T("Quota API-Football dépassé. Réessayez plus tard ou demain.");
         if (code == 401 || code == 403 || bas.Contains("token") || bas.Contains("api key"))
-            return "Clé API-Football invalide ou non autorisée. Vérifiez la clé dans Joueurs réels.";
+            return L.T("Clé API-Football invalide ou non autorisée. Vérifiez la clé dans Joueurs réels.");
         if (code >= 500)
-            return "Le service API-Football est momentanément indisponible. Réessayez plus tard.";
-        return "Erreur API-Football (HTTP " + code + ").";
+            return L.T("Le service API-Football est momentanément indisponible. Réessayez plus tard.");
+        return L.F("Erreur API-Football (HTTP {0}).", code);
     }
 
     private static string Texte(JsonElement e) => e.ValueKind == JsonValueKind.String ? (e.GetString() ?? "") : e.ToString();

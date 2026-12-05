@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using ScoutLink.Ui;
 
 /// <summary>Résultat du traitement d'un import : instantané d'historique puis évaluation des alertes.</summary>
 public sealed record TraitementImport(ResultatInstantane? Instantane, int NouvellesAlertes);
@@ -293,8 +294,8 @@ public static class ServiceAlertes
             var nouvelles = Evaluer(depot);
             if (nouvelles.Count > 0)
             {
-                string titre = nouvelles.Count == 1 ? "ScoutLink — nouvelle alerte" : $"ScoutLink — {nouvelles.Count} nouvelles alertes";
-                string msg = nouvelles[0].Message + (nouvelles.Count > 1 ? $" (et {nouvelles.Count - 1} autre(s))" : "");
+                string titre = nouvelles.Count == 1 ? L.T("ScoutLink — nouvelle alerte") : L.F("ScoutLink — {0} nouvelles alertes", nouvelles.Count);
+                string msg = nouvelles[0].Message + (nouvelles.Count > 1 ? L.F(" (et {0} autre(s))", nouvelles.Count - 1) : "");
                 Notifier?.Invoke(titre, msg);
             }
             return new TraitementImport(r, nouvelles.Count);

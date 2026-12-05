@@ -52,7 +52,7 @@ public static class Program
             e.Handled = true;
             Journal.Erreur("Exception non gérée (interface)", e.Exception);
             // Le gestionnaire ne doit jamais lever lui-même : sinon l'application se ferme.
-            try { Notif.Erreur("Une erreur inattendue est survenue : " + e.Exception.Message + " (détail dans le journal)."); }
+            try { Notif.Erreur(L.F("Une erreur inattendue est survenue : {0} (détail dans le journal).", e.Exception.Message)); }
             catch (Exception ex) { Journal.Erreur("Affichage de l'erreur impossible", ex); }
         };
         TaskScheduler.UnobservedTaskException += (_, e) => { Journal.Erreur("Tâche non observée", e.Exception); e.SetObserved(); };

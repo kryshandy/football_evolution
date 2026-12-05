@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using ScoutLink.Ui;
 
 /// <summary>Wikidata via SPARQL endpoint JSON : jeunes footballeurs avec date de naissance, pays, club.</summary>
 public class SourceWikidata : ISourceDonneesWeb
@@ -48,7 +49,7 @@ LIMIT 60";
 
             using var doc = JsonDocument.Parse(json);
             if (!doc.RootElement.TryGetProperty("results", out var res) ||
-                !res.TryGetProperty("bindings", out var bindings)) return ErreurResultat("Aucune donnée Wikidata.", 0, 0, erreurs);
+                !res.TryGetProperty("bindings", out var bindings)) return ErreurResultat(L.T("Aucune donnée Wikidata."), 0, 0, erreurs);
 
             foreach (var b in bindings.EnumerateArray())
             {
@@ -153,9 +154,9 @@ LIMIT 60";
 
     private static string MessageErreur(Exception ex) => ex switch
     {
-        TaskCanceledException => "Délai dépassé lors de la connexion à Wikidata.",
-        HttpRequestException => "Connexion impossible à Wikidata.",
-        JsonException => "Réponse Wikidata invalide.",
-        _ => "Erreur Wikidata: " + ex.Message
+        TaskCanceledException => L.T("Délai dépassé lors de la connexion à Wikidata."),
+        HttpRequestException => L.T("Connexion impossible à Wikidata."),
+        JsonException => L.T("Réponse Wikidata invalide."),
+        _ => L.F("Erreur Wikidata: {0}", ex.Message)
     };
 }

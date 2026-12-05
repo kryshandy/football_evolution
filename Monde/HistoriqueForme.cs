@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using Microsoft.Data.Sqlite;
+using ScoutLink.Ui;
 
 /// <summary>État d'un joueur réel dans un instantané (une date de référence des données).</summary>
 public sealed record EtatJoueurMonde(
@@ -106,7 +107,7 @@ WHERE IFNULL(j.derniere_saison,0) >= $saisonMin";
     public ResultatInstantane Enregistrer(string date, IReadOnlyCollection<EtatJoueurMonde> joueurs, bool remplacer = true, int garder = InstantanesMax)
     {
         if (!DateOnly.TryParseExact(date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
-            throw new ArgumentException("Date de référence invalide : " + date, nameof(date));
+            throw new ArgumentException(L.F("Date de référence invalide : {0}", date), nameof(date));
         var chrono = Stopwatch.StartNew();
         lock (_verrou)
         {

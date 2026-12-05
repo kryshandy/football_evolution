@@ -10,17 +10,17 @@ namespace ScoutLink.Ui.Pages;
 /// </summary>
 internal static class DialogueCorrectionStats
 {
-    private static readonly CultureInfo Fr = CultureInfo.GetCultureInfo("fr-FR");
+    private static CultureInfo Fr => L.Culture;
 
     /// <summary>Bloc d'alerte (incohérences, corrections) affiché sur une carte de capture ou dans un dialogue.</summary>
     public static UIElement? Alertes(IReadOnlyList<string> incoherences, IReadOnlyList<string>? corrections = null)
     {
         if (incoherences.Count == 0 && (corrections == null || corrections.Count == 0)) return null;
         var pile = U.Pile(4,
-            incoherences.Count > 0 ? U.T($"⚠ {incoherences.Count} incohérence(s) à vérifier avant d'enregistrer :", Theme.TailleSm, FontWeights.SemiBold, "Danger") : null);
+            incoherences.Count > 0 ? U.T(L.F("⚠ {0} incohérence(s) à vérifier avant d'enregistrer :", incoherences.Count), Theme.TailleSm, FontWeights.SemiBold, "Danger") : null);
         foreach (var i in incoherences.Take(8)) pile.Children.Add(U.T("• " + i, Theme.TailleSm, null, "Danger").Marge(0, 4, 0, 0));
         if (corrections is { Count: > 0 })
-            pile.Children.Add(U.T("Corrections automatiques : " + string.Join(" · ", corrections.Take(6)), Theme.TailleXs, null, "Texte2").Marge(0, 6, 0, 0));
+            pile.Children.Add(U.T(L.F("Corrections automatiques : {0}", string.Join(" · ", corrections.Take(6))), Theme.TailleXs, null, "Texte2").Marge(0, 6, 0, 0));
         var b = new Border { CornerRadius = new CornerRadius(10), Padding = new Thickness(12, 10, 12, 10), Child = pile };
         b.SetResourceReference(Border.BackgroundProperty, incoherences.Count > 0 ? "DangerDoux" : "Surface2");
         return b;
@@ -51,20 +51,20 @@ internal static class DialogueCorrectionStats
                 Grid.SetRow(e, r); Grid.SetColumn(e, col); grille.Children.Add(e);
             }
         }
-        Ligne(U.T("Statistique", Theme.TailleSm, FontWeights.SemiBold, "Texte2"), U.T("Équipe gauche", Theme.TailleSm, FontWeights.SemiBold, "Texte2"), U.T("Équipe droite", Theme.TailleSm, FontWeights.SemiBold, "Texte2"));
+        Ligne(U.T(L.T("Statistique"), Theme.TailleSm, FontWeights.SemiBold, "Texte2"), U.T(L.T("Équipe gauche"), Theme.TailleSm, FontWeights.SemiBold, "Texte2"), U.T(L.T("Équipe droite"), Theme.TailleSm, FontWeights.SemiBold, "Texte2"));
         foreach (var k in cles)
         {
             analyse.Valeurs.TryGetValue(k, out var v);
-            var g = U.Champ(CoherenceStats.Libelle(k) + " (gauche)", Texte(v?.Gauche));
-            var d = U.Champ(CoherenceStats.Libelle(k) + " (droite)", Texte(v?.Droite));
+            var g = U.Champ(L.F("{0} (gauche)", CoherenceStats.Libelle(k)), Texte(v?.Gauche));
+            var d = U.Champ(L.F("{0} (droite)", CoherenceStats.Libelle(k)), Texte(v?.Droite));
             champs[k] = (g, d);
             Ligne(U.T(CoherenceStats.Libelle(k), Theme.TailleSm), g, d);
         }
 
         var zoneAlertes = new ContentControl { Content = Alertes(analyse.Incoherences, analyse.Corrections) };
-        var resume = U.Sous($"Mon équipe : {analyse.Cote} · confiance {analyse.Confiance} %");
+        var resume = U.Sous(L.F("Mon équipe : {0} · confiance {1} %", analyse.Cote, analyse.Confiance));
         var defilement = new ScrollViewer { Content = grille, MaxHeight = 380, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-        var corps = U.Pile(12, U.Sous("Corrigez les valeurs mal lues (laisser vide si absente). Les indicateurs de style sont recalculés à partir de ces valeurs."),
+        var corps = U.Pile(12, U.Sous(L.T("Corrigez les valeurs mal lues (laisser vide si absente). Les indicateurs de style sont recalculés à partir de ces valeurs.")),
             zoneAlertes, defilement, resume);
 
         AnalyseStyleJeuOcr Recalculer()
@@ -77,16 +77,16 @@ internal static class DialogueCorrectionStats
             }
             var a = ParseurStatsFifa.AnalyserValeurs(valeurs, analyse.Cote, analyse.TexteBrut) with { Variante = analyse.Variante };
             zoneAlertes.Content = Alertes(a.Incoherences, a.Corrections)
-                ?? U.T("✓ Aucune incohérence détectée.", Theme.TailleSm, FontWeights.SemiBold, "Accent");
-            resume.Text = $"Mon équipe : {a.Cote} · confiance {a.Confiance} % · {StyleJeuEvaluator.Resume(a.Indicateurs)}";
+                ?? U.T(L.T("✓ Aucune incohérence détectée."), Theme.TailleSm, FontWeights.SemiBold, "Accent");
+            resume.Text = L.F("Mon équipe : {0} · confiance {1} % · {2}", a.Cote, a.Confiance, StyleJeuEvaluator.Resume(a.Indicateurs));
             return a;
         }
 
-        Dialogue.Ouvrir("Vérifier les statistiques lues", corps, new (string, string, Func<bool>)[]
+        Dialogue.Ouvrir(L.T("Vérifier les statistiques lues"), corps, new (string, string, Func<bool>)[]
         {
-            ("Continuer vers l'enregistrement", "BoutonPrimaire", () => { var a = Recalculer(); continuer(a); return true; }),
-            ("Vérifier", "", () => { Recalculer(); return false; }),
-            ("Annuler", "", () => true)
+            (L.T("Continuer vers l'enregistrement"), "BoutonPrimaire", () => { var a = Recalculer(); continuer(a); return true; }),
+            (L.T("Vérifier"), "", () => { Recalculer(); return false; }),
+            (L.T("Annuler"), "", () => true)
         }, null, null, 640);
     }
 

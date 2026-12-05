@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Speech.Recognition;
+using ScoutLink.Ui;
 
 /// <summary>
 /// Commande vocale 100 % locale (moteur Windows System.Speech).
@@ -42,7 +43,7 @@ public sealed class CommandeVocale : IVoiceCommandEngine
                 ?? recognizers.FirstOrDefault();
             if (culture == null)
             {
-                _erreur = "Aucun moteur de reconnaissance vocale Windows n'est installé. Installez une langue de reconnaissance dans les paramètres Windows.";
+                _erreur = L.T("Aucun moteur de reconnaissance vocale Windows n'est installé. Installez une langue de reconnaissance dans les paramètres Windows.");
                 Disponible = false;
                 return;
             }
@@ -60,8 +61,8 @@ public sealed class CommandeVocale : IVoiceCommandEngine
                 _derniereSuggestion = suggestion ?? "";
                 EmettreEtat("rejet", texte,
                     string.IsNullOrEmpty(suggestion)
-                        ? "Je n'ai pas reconnu une commande claire. Dites par exemple : ouvrir talents, rechercher joueur Messi, comparer Mbappé et Haaland."
-                        : "Je n'ai pas reconnu la commande. Vouliez-vous dire : " + suggestion + " ?");
+                        ? L.T("Je n'ai pas reconnu une commande claire. Dites par exemple : ouvrir talents, rechercher joueur Messi, comparer Mbappé et Haaland.")
+                        : L.F("Je n'ai pas reconnu la commande. Vouliez-vous dire : {0} ?", suggestion));
             };
             Disponible = true;
             _erreur = "";
@@ -70,7 +71,7 @@ public sealed class CommandeVocale : IVoiceCommandEngine
         catch (Exception ex)
         {
             Disponible = false;
-            _erreur = "Commande vocale indisponible: " + ex.Message;
+            _erreur = L.F("Commande vocale indisponible: {0}", ex.Message);
             Journal.Erreur("Initialisation commande vocale", ex);
         }
     }
@@ -155,7 +156,7 @@ public sealed class CommandeVocale : IVoiceCommandEngine
             _moteur.RecognizeAsync(RecognizeMode.Multiple);
             Ecoute = true;
             _erreur = "";
-            EmettreEtat("ecoute", "", "Écoute vocale activée.");
+            EmettreEtat("ecoute", "", L.T("Écoute vocale activée."));
         }
     }
 
@@ -166,7 +167,7 @@ public sealed class CommandeVocale : IVoiceCommandEngine
             if (_moteur == null || !Ecoute) return;
             try { _moteur.RecognizeAsyncStop(); } catch { }
             Ecoute = false;
-            EmettreEtat("stop", "", "Écoute vocale arrêtée.");
+            EmettreEtat("stop", "", L.T("Écoute vocale arrêtée."));
         }
     }
 
@@ -188,8 +189,8 @@ public sealed class CommandeVocale : IVoiceCommandEngine
             if (confiance < 0.40f && suggestion == null) return;
             EmettreEtat("inconnu", _dernierTexte,
                 suggestion == null
-                    ? "Commande non reconnue. Dites par exemple : ouvrir talents, rechercher joueur Messi, comparer Mbappé et Haaland."
-                    : "Commande non reconnue. Vouliez-vous dire : " + suggestion.Phrase + " ?");
+                    ? L.T("Commande non reconnue. Dites par exemple : ouvrir talents, rechercher joueur Messi, comparer Mbappé et Haaland.")
+                    : L.F("Commande non reconnue. Vouliez-vous dire : {0} ?", suggestion.Phrase));
             return;
         }
 

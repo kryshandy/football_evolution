@@ -1,5 +1,6 @@
 using System.Globalization;
 using Microsoft.Data.Sqlite;
+using ScoutLink.Ui;
 
 /// <summary>Synthèse d'une compétition (championnat national) de l'Observatoire.</summary>
 public sealed record ResumeCompetition(
@@ -35,11 +36,11 @@ public static class ScorePepite
     public sealed record Detail(int Score, int Forme, int Jeunesse, int RapportValeur, int Progression,
         int FormeAttendue, int MinutesRecentes, int MinutesAvant, string Explication);
 
-    public const string Formule =
-        "Score pépite = 40 % forme + 20 % jeunesse + 25 % rapport forme/valeur + 15 % progression du temps de jeu. " +
-        "Jeunesse : 100 à 17 ans, 0 à 24 ans (linéaire). Rapport forme/valeur : 50 + 1,5 × (forme − forme attendue pour sa valeur), " +
-        "la forme attendue valant 35 à 1 M€ et +8 points chaque fois que la valeur double. " +
-        "Progression : minutes des 90 derniers jours comparées aux 90 jours précédents (50 = stable).";
+    public static string Formule =>
+        L.T("Score pépite = 40 % forme + 20 % jeunesse + 25 % rapport forme/valeur + 15 % progression du temps de jeu. ") +
+        L.T("Jeunesse : 100 à 17 ans, 0 à 24 ans (linéaire). Rapport forme/valeur : 50 + 1,5 × (forme − forme attendue pour sa valeur), ") +
+        L.T("la forme attendue valant 35 à 1 M€ et +8 points chaque fois que la valeur double. ") +
+        L.T("Progression : minutes des 90 derniers jours comparées aux 90 jours précédents (50 = stable).");
 
     /// <summary>100 à 17 ans ou moins, 0 à 24 ans ou plus.</summary>
     public static int Jeunesse(int age) => age <= 0 ? 0 : Arr((24 - age) / 7.0 * 100);

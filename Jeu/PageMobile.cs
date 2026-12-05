@@ -1,17 +1,51 @@
+using ScoutLink.Ui;
+
 /// <summary>
 /// Page web mobile du compagnon : HTML/CSS/JS inline, sans ressource externe. Le CSP du serveur n'autorise
 /// que ce script et cette feuille de style (nonce par réponse) ; tout texte reçu est affiché via textContent.
 /// </summary>
 public static class PageMobile
 {
-    public static string Html(string nonce, string urlEnvoi, int tailleMaxMo) => Modele
-        .Replace("{{NONCE}}", nonce)
-        .Replace("{{UPLOAD}}", urlEnvoi)
-        .Replace("{{MAXMO}}", tailleMaxMo.ToString(System.Globalization.CultureInfo.InvariantCulture));
+    public static string Html(string nonce, string urlEnvoi, int tailleMaxMo)
+    {
+        string html = Modele;
+        // Textes d'interface (clés = texte français exact du modèle) : traduits selon la langue de l'application.
+        foreach (string fr in Textes)
+            html = html.Replace(fr, L.T(fr), StringComparison.Ordinal);
+        return html
+            .Replace("{{LANG}}", L.Code, StringComparison.Ordinal)
+            .Replace("{{NONCE}}", nonce, StringComparison.Ordinal)
+            .Replace("{{UPLOAD}}", urlEnvoi, StringComparison.Ordinal)
+            .Replace("{{MAXMO}}", tailleMaxMo.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal)
+            .Replace("{{TROP}}", L.F("Photo trop volumineuse ({0} Mo maximum).", tailleMaxMo), StringComparison.Ordinal);
+    }
+
+    private static readonly string[] Textes =
+    {
+        L.T("ScoutLink - Compagnon mobile"),
+        L.T("Photographiez l'écran de statistiques de fin de match : la photo est envoyée à votre PC, qui lit les stats."),
+        L.T("Aperçu de la photo"),
+        L.T("Prendre une photo"),
+        L.T("Envoyer au PC"),
+        L.T("Cadrez tout le tableau de stats, sans reflet, puis validez la photo."),
+        L.T("Envoyer une autre photo"),
+        L.T("Reprendre la photo"),
+        L.T("Vérifiez que les chiffres sont lisibles, puis envoyez."),
+        L.T("Envoi en cours..."),
+        L.T("Analyse par le PC..."),
+        L.T("Erreur"),
+        L.T("Réponse inattendue du PC (code {0})."),
+        L.T("Stats reconnues - confiance {0} %"),
+        L.T("Session enregistrée sur le PC."),
+        L.T("A valider sur le PC (ScoutLink, Mode jeu)."),
+        L.T("Photo non exploitable"),
+        L.T("Connexion perdue"),
+        L.T("Vérifiez que le téléphone est sur le même Wi-Fi que le PC et que le compagnon est toujours démarré."),
+    };
 
     private const string Modele = """
 <!DOCTYPE html>
-<html lang="fr">
+<html lang="{{LANG}}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -74,7 +108,7 @@ photo.addEventListener("change",function(){
   var f=photo.files&&photo.files[0];
   if(!f)return;
   res.style.display="none";
-  if(f.size>MAX){raz();info.textContent="Photo trop volumineuse ("+{{MAXMO}}+" Mo maximum).";return}
+  if(f.size>MAX){raz();info.textContent="{{TROP}}";return}
   fichier=f;
   if(url)URL.revokeObjectURL(url);
   url=URL.createObjectURL(f);apercu.src=url;apercu.style.display="block";
@@ -98,9 +132,9 @@ envoyer.addEventListener("click",function(){
   x.onload=function(){
     enCours=false;var r=null;
     try{r=JSON.parse(x.responseText)}catch(e){}
-    if(!r){afficher(false,"Erreur","Réponse inattendue du PC (code "+x.status+").");raz();return}
+    if(!r){afficher(false,"Erreur","Réponse inattendue du PC (code {0}).".replace("{0}",x.status));raz();return}
     if(r.ok){
-      afficher(true,"Stats reconnues - confiance "+r.confiance+" %",(r.resume||"")+(r.enregistree?" Session enregistrée sur le PC.":" A valider sur le PC (ScoutLink, Mode jeu)."),r.stats);
+      afficher(true,"Stats reconnues - confiance {0} %".replace("{0}",r.confiance),(r.resume||"")+(r.enregistree?" Session enregistrée sur le PC.":" A valider sur le PC (ScoutLink, Mode jeu)."),r.stats);
     }else{afficher(false,"Photo non exploitable",r.message)}
     raz();
   };

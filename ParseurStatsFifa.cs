@@ -1,3 +1,4 @@
+using ScoutLink.Ui;
 ﻿using System.Globalization;
 
 /// <summary>Analyse d'un écran de statistiques FIFA/EA FC produite par OCR.</summary>
@@ -136,7 +137,7 @@ public static class ParseurStatsFifa
             foreach (var n in new[] { choixGauche, choixDroite })
             {
                 if (n == null || !nombresUtilises.Add(n) || !n.Corrige) continue;
-                corrections.Add($"{CoherenceStats.Libelle(cle)} : « {n.Brut} » lu comme {n.Valeur.ToString("0.##", CultureInfo.GetCultureInfo("fr-FR"))}.");
+                corrections.Add(L.F("{0} : « {1} » lu comme {2}.", CoherenceStats.Libelle(cle), n.Brut, n.Valeur.ToString("0.##", L.Culture)));
             }
         }
 
@@ -280,9 +281,9 @@ public static class ParseurStatsFifa
         if (lectures.Count > 0 && indicateurs.Count < 7)
             avertissements.Add("Certaines statistiques n'ont pas été reconnues : complétez ou corrigez les indicateurs avant d'enregistrer.");
         if (lectures.Count > 0 && !lectures.Keys.Any(k => k is "possession" or "passes" or "tirs"))
-            avertissements.Add("L'écran ne ressemble pas à un écran de statistiques de match. Utilisez l'écran « Statistiques » après le match.");
+            avertissements.Add(L.T("L'écran ne ressemble pas à un écran de statistiques de match. Utilisez l'écran « Statistiques » après le match."));
         if (incoherences.Count > 0)
-            avertissements.Add($"{incoherences.Count} incohérence(s) détectée(s) dans les statistiques lues : vérifiez-les avant d'enregistrer.");
+            avertissements.Add(L.F("{0} incohérence(s) détectée(s) dans les statistiques lues : vérifiez-les avant d'enregistrer.", incoherences.Count));
 
         bool ok = lectures.Count > 0 && indicateurs.Count >= 3 &&
                   lectures.Keys.Any(k => k is "possession" or "passes" or "tirs" or "precisionPasses");
@@ -320,7 +321,7 @@ public static class ParseurStatsFifa
     private static double? ValeurCorrigee(string cle, Nombre? n, List<string> corrections)
     {
         if (n == null || !CoherenceStats.EstPourcentage(cle) || n.Valeur <= 100 || !CoherenceStats.CorrigerPourcent(n.Brut, out double v)) return n?.Valeur;
-        corrections.Add($"{CoherenceStats.Libelle(cle)} : « {n.Brut} » lu comme {v.ToString("0.##", CultureInfo.GetCultureInfo("fr-FR"))} % (symbole % mal reconnu).");
+        corrections.Add(L.F("{0} : « {1} » lu comme {2} % (symbole % mal reconnu).", CoherenceStats.Libelle(cle), n.Brut, v.ToString("0.##", L.Culture)));
         return v;
     }
 

@@ -5,6 +5,7 @@ using Windows.Globalization;
 using Windows.Graphics.Imaging;
 using Windows.Media.Ocr;
 using System.Runtime.InteropServices.WindowsRuntime;
+using ScoutLink.Ui;
 
 /// <summary>Mot reconnu par OCR, avec sa position approximative dans l'image.</summary>
 public sealed record MotOcr(string Texte, float X, float Y, float Largeur, float Hauteur)
@@ -76,7 +77,7 @@ public static class OcrEcran
         // On reste dans les limites de l'écran pour éviter une exception GDI.
         r.Intersect(ecran);
         if (r.Width < 40 || r.Height < 40)
-            throw new ArgumentException("La zone de capture est trop petite.");
+            throw new ArgumentException(L.T("La zone de capture est trop petite."));
 
         var image = new Bitmap(r.Width, r.Height, PixelFormat.Format32bppArgb);
         using var g = Graphics.FromImage(image);
@@ -114,7 +115,7 @@ public static class OcrEcran
         var moteur = CreerMoteur();
         if (moteur == null)
             throw new InvalidOperationException(
-                "Aucun moteur OCR Windows n'est installé. Ajoutez une langue d'OCR dans les paramètres Windows (Langue et région).");
+                L.T("Aucun moteur OCR Windows n'est installé. Ajoutez une langue d'OCR dans les paramètres Windows (Langue et région)."));
 
         using var redimensionnee = LimiterTaille(image, (int)OcrEngine.MaxImageDimension);
         using var software = VersSoftwareBitmap(redimensionnee);
@@ -126,7 +127,7 @@ public static class OcrEcran
     {
         ArgumentNullException.ThrowIfNull(image);
         var moteur = CreerMoteur() ?? throw new InvalidOperationException(
-            "Aucun moteur OCR Windows n'est installé. Ajoutez une langue d'OCR dans les paramètres Windows (Langue et région).");
+            L.T("Aucun moteur OCR Windows n'est installé. Ajoutez une langue d'OCR dans les paramètres Windows (Langue et région)."));
         int max = DimensionMax;
         if (max > 0 && (image.Largeur > max || image.Hauteur > max))
             image = PretraitementImage.Redimensionner(image, Math.Min((double)max / image.Largeur, (double)max / image.Hauteur));

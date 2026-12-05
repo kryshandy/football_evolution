@@ -1,4 +1,5 @@
 using System.Globalization;
+using ScoutLink.Ui;
 
 namespace ScoutLink.Rapports;
 
@@ -24,7 +25,7 @@ public sealed class DonneesJoueurPdf
     public int[]? NotesObservation { get; set; }
     public List<(string Etiquette, double Valeur)> CourbeNotes { get; set; } = new();
     public List<(string Etiquette, double Valeur)> CourbeValeur { get; set; } = new();
-    public string[] EnteteSaisons { get; set; } = { "Saison", "Club", "Matchs", "Buts", "PD", "Note" };
+    public string[] EnteteSaisons { get; set; } = { L.T("Saison"), L.T("Club"), L.T("Matchs"), L.T("Buts"), L.T("PD"), L.T("Note") };
     public List<string[]> Saisons { get; set; } = new();
     public List<string[]> DerniersMatchs { get; set; } = new();
     public List<(string Date, string Texte)> Commentaires { get; set; } = new();
@@ -38,32 +39,32 @@ public sealed class DonneesJoueurPdf
 /// <summary>Construction des données de rapport à partir d'une fiche suivie et/ou d'une fiche de l'Observatoire.</summary>
 public static class ConstructeurRapports
 {
-    public const string Source = "Données : transfermarkt-datasets, licence CC0";
-    public static readonly string[] AxesNotes = { "Vitesse", "Technique", "Passes", "Placement" };
-    private static readonly CultureInfo Fr = CultureInfo.GetCultureInfo("fr-FR");
+    public static string Source => L.T("Données : transfermarkt-datasets, licence CC0");
+    public static readonly string[] AxesNotes = { L.T("Vitesse"), L.T("Technique"), L.T("Passes"), L.T("Placement") };
+    private static CultureInfo Fr => L.Culture;
 
-    public const string ExplicationIndice =
-        "L'indice de forme (0 à 100) est calculé uniquement à partir de faits observés : minutes jouées, buts, passes décisives, " +
-        "cartons, niveau de la compétition et évolution de la valeur marchande, pondérés par récence (demi-vie de 45 jours sur 12 mois). " +
-        "Pondération : temps de jeu 35 %, production décisive 35 %, dynamique de valeur 20 %, discipline 10 % (gardiens : 60 / 30 / 10). " +
-        "Ce n'est pas la note d'un expert : c'est un indicateur reproductible et explicable.";
+    public static string ExplicationIndice =>
+        L.T("L'indice de forme (0 à 100) est calculé uniquement à partir de faits observés : minutes jouées, buts, passes décisives, ") +
+        L.T("cartons, niveau de la compétition et évolution de la valeur marchande, pondérés par récence (demi-vie de 45 jours sur 12 mois). ") +
+        L.T("Pondération : temps de jeu 35 %, production décisive 35 %, dynamique de valeur 20 %, discipline 10 % (gardiens : 60 / 30 / 10). ") +
+        L.T("Ce n'est pas la note d'un expert : c'est un indicateur reproductible et explicable.");
 
     public static string Euros(long v) => v switch
     {
-        <= 0 => "inconnue",
+        <= 0 => L.T("inconnue"),
         >= 1_000_000 => (v / 1_000_000.0).ToString(v >= 10_000_000 ? "0" : "0.#", Fr) + " M€",
         >= 1_000 => (v / 1_000.0).ToString("0", Fr) + " k€",
         _ => v.ToString(Fr) + " €"
     };
 
-    private static string Percent(int p) => $"Meilleur que {p} % des joueurs ayant joué récemment (Observatoire).";
+    private static string Percent(int p) => L.F("Meilleur que {0} % des joueurs ayant joué récemment (Observatoire).", p);
 
     /// <summary>Rapport d'un joueur suivi ; la fiche Observatoire (facultative) apporte matchs récents et composantes.</summary>
     public static DonneesJoueurPdf DepuisJoueur(Joueur j, FicheMonde? fiche = null)
     {
         var d = new DonneesJoueurPdf
         {
-            Nom = j.Nom, Origine = j.Reel ? "Joueur réel suivi" : "Talent observé", Age = j.Age, Poste = j.Poste, Club = j.Club, Pays = j.Pays,
+            Nom = j.Nom, Origine = j.Reel ? L.T("Joueur réel suivi") : L.T("Talent observé"), Age = j.Age, Poste = j.Poste, Club = j.Club, Pays = j.Pays,
             ValeurEur = j.ValeurEur, Forme = j.Forme, Score = j.Score, Progression = j.TexteProgres, Delta = j.Delta,
             Buts = j.Carriere.Sum(s => s.Buts), PassesDecisives = j.Carriere.Sum(s => s.PassesDecisives), NbSaisons = j.Carriere.Count
         };
@@ -77,14 +78,14 @@ public static class ConstructeurRapports
 
         if (fiche != null) AppliquerFiche(d, fiche, completerIdentite: false);
         else if (j.Forme >= 0)
-            d.TexteForme = $"Indice de forme réel : {j.Forme}/100" + (string.IsNullOrEmpty(j.SynchroLe) ? "." : $" (dernière synchronisation : {j.SynchroLe}).");
-        else d.TexteForme = "Aucune forme réelle connue pour ce joueur : suivez-le depuis l'Observatoire mondial pour la calculer.";
+            d.TexteForme = L.F("Indice de forme réel : {0}/100", j.Forme) + (string.IsNullOrEmpty(j.SynchroLe) ? "." : L.F(" (dernière synchronisation : {0}).", j.SynchroLe));
+        else d.TexteForme = L.T("Aucune forme réelle connue pour ce joueur : suivez-le depuis l'Observatoire mondial pour la calculer.");
 
         foreach (var c in NoteJeuVsReel.Comparaisons(j))
             d.NotesJeu.Add($"{c.JeuLibelle}{(c.Note.Edition.Length > 0 ? " " + c.Note.Edition : "")} ({c.Note.Date}) : {c.Note.Note}" +
-                           (c.Note.Potentiel > 0 ? $" (potentiel {c.Note.Potentiel})" : "") +
-                           $", soit un équivalent de {c.EquivalentIndice}/100. {c.Libelle}");
-        if (d.NotesJeu.Count > 0) d.NotesJeu.Add("Règles de conversion : " + NoteJeuVsReel.Regle("EAFC") + " " + NoteJeuVsReel.Regle("FM"));
+                           (c.Note.Potentiel > 0 ? L.F(" (potentiel {0})", c.Note.Potentiel) : "") +
+                           L.F(", soit un équivalent de {0}/100. {1}", c.EquivalentIndice, c.Libelle));
+        if (d.NotesJeu.Count > 0) d.NotesJeu.Add(L.F("Règles de conversion : {0} {1}", NoteJeuVsReel.Regle("EAFC"), NoteJeuVsReel.Regle("FM")));
         return d;
     }
 
@@ -94,7 +95,7 @@ public static class ConstructeurRapports
         var l = fiche.Joueur;
         var d = new DonneesJoueurPdf
         {
-            Nom = l.Nom, Origine = "Observatoire mondial", Age = l.Age, Poste = IndiceForme.PosteFr(l.Poste), Club = l.Club, Pays = l.Pays, ValeurEur = l.ValeurEur
+            Nom = l.Nom, Origine = L.T("Observatoire mondial"), Age = l.Age, Poste = IndiceForme.PosteFr(l.Poste), Club = l.Club, Pays = l.Pays, ValeurEur = l.ValeurEur
         };
         AppliquerFiche(d, fiche, completerIdentite: true);
         return d;
@@ -107,21 +108,21 @@ public static class ConstructeurRapports
         d.Percentile = l.Minutes > 0 ? l.Percentile : -1;
         d.DateReference = fiche.DateReference;
         d.TexteForme = (l.Minutes > 0
-            ? $"{Percent(l.Percentile)} Sur 6 mois : {l.Matchs} matchs, {l.Minutes.ToString("N0", Fr)} minutes, {l.Buts} buts, {l.Passes} passes décisives."
-            : "Aucune minute jouée dans la fenêtre récente des données : l'indice est plafonné.") + (fiche.DateReference.Length > 0 ? $" Données au {fiche.DateReference}." : "");
+            ? Percent(l.Percentile) + L.F(" Sur 6 mois : {0} matchs, {1} minutes, {2} buts, {3} passes décisives.", l.Matchs, l.Minutes.ToString("N0", Fr), l.Buts, l.Passes)
+            : L.T("Aucune minute jouée dans la fenêtre récente des données : l'indice est plafonné.")) + (fiche.DateReference.Length > 0 ? L.F(" Données au {0}.", fiche.DateReference) : "");
         d.Composantes = new()
         {
-            ("Temps de jeu (35 %)", l.TempsDeJeu),
-            (l.Poste == "Gardien" ? "Production (non utilisée)" : "Production décisive (35 %)", l.Production),
-            ("Dynamique de valeur (20 %)", l.DynamiqueValeur),
-            ("Discipline (10 %)", l.Discipline)
+            (L.T("Temps de jeu (35 %)"), l.TempsDeJeu),
+            (l.Poste == "Gardien" ? L.T("Production (non utilisée)") : L.T("Production décisive (35 %)"), l.Production),
+            (L.T("Dynamique de valeur (20 %)"), l.DynamiqueValeur),
+            (L.T("Discipline (10 %)"), l.Discipline)
         };
         if (completerIdentite)
         {
             d.Buts = fiche.Saisons.Sum(s => s.Buts);
             d.PassesDecisives = fiche.Saisons.Sum(s => s.Passes);
             d.NbSaisons = fiche.Saisons.Count;
-            d.EnteteSaisons = new[] { "Saison", "Club", "Matchs", "Buts", "PD", "Minutes" };
+            d.EnteteSaisons = new[] { L.T("Saison"), L.T("Club"), L.T("Matchs"), L.T("Buts"), L.T("PD"), L.T("Minutes") };
             foreach (var s in fiche.Saisons.TakeLast(10).Reverse())
                 d.Saisons.Add(new[] { s.Saison, "—", s.Matchs.ToString(Fr), s.Buts.ToString(Fr), s.Passes.ToString(Fr), s.Minutes.ToString("N0", Fr) });
         }
@@ -134,7 +135,7 @@ public static class ConstructeurRapports
         {
             (string)a.date, ImportMonde.Lisible((string)a.competition), ((int)a.minutes).ToString(Fr) + "'",
             ((int)a.buts).ToString(Fr), ((int)a.passes).ToString(Fr),
-            (int)a.rouges > 0 ? "Rouge" : (int)a.jaunes > 0 ? "Jaune" : "—"
+            (int)a.rouges > 0 ? L.T("Rouge") : (int)a.jaunes > 0 ? L.T("Jaune") : "—"
         }).ToList();
     }
 }

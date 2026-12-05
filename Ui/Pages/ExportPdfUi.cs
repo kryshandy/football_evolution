@@ -24,19 +24,19 @@ internal static class ExportPdfUi
     {
         var d = new Microsoft.Win32.SaveFileDialog
         {
-            Title = titre, Filter = "Document PDF|*.pdf", FileName = nomFichier, DefaultExt = ".pdf", AddExtension = true, OverwritePrompt = true
+            Title = titre, Filter = L.T("Document PDF|*.pdf"), FileName = nomFichier, DefaultExt = ".pdf", AddExtension = true, OverwritePrompt = true
         };
         if (d.ShowDialog(FenetrePrincipale.Instance) != true) return;
         string chemin = d.FileName;
-        Notif.Info("Création du rapport PDF…");
+        Notif.Info(L.T("Création du rapport PDF…"));
         try { await Task.Run(() => generer(chemin)); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             Journal.Erreur("Export PDF", ex);
-            Notif.Erreur("Impossible de créer le PDF (fichier ouvert dans un lecteur, dossier protégé, police absente ?) : " + ex.Message);
+            Notif.Erreur(L.F("Impossible de créer le PDF (fichier ouvert dans un lecteur, dossier protégé, police absente ?) : {0}", ex.Message));
             return;
         }
-        if (await Dialogue.Confirmer("Rapport créé", $"« {Path.GetFileName(chemin)} » a été enregistré. L'ouvrir maintenant ?", "Ouvrir"))
+        if (await Dialogue.Confirmer(L.T("Rapport créé"), L.F("« {0} » a été enregistré. L'ouvrir maintenant ?", Path.GetFileName(chemin)), L.T("Ouvrir")))
             Ouvrir(chemin);
     }
 
@@ -48,21 +48,21 @@ internal static class ExportPdfUi
         catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
         {
             Journal.Erreur("Ouverture du PDF", ex);
-            Notif.Attention("Aucune application PDF n'est associée : ouvrez le fichier depuis l'Explorateur.");
+            Notif.Attention(L.T("Aucune application PDF n'est associée : ouvrez le fichier depuis l'Explorateur."));
         }
     }
 
     public static Task ExporterJoueur(Joueur j) =>
-        Exporter("Enregistrer le rapport du joueur", NomFichier("rapport", j.Nom),
+        Exporter(L.T("Enregistrer le rapport du joueur"), NomFichier("rapport", j.Nom),
             chemin => RapportPdf.GenererJoueur(ConstructeurRapports.DepuisJoueur(j, FicheLiee(j)), chemin));
 
     public static Task ExporterJoueurs(IReadOnlyList<Joueur> joueurs) =>
-        Exporter("Enregistrer le rapport de comparaison", NomFichier("comparaison", string.Join("-", joueurs.Select(j => j.Nom.Split(' ')[^1]))),
+        Exporter(L.T("Enregistrer le rapport de comparaison"), NomFichier("comparaison", string.Join("-", joueurs.Select(j => j.Nom.Split(' ')[^1]))),
             chemin => RapportPdf.GenererComparaison(joueurs.Select(j => ConstructeurRapports.DepuisJoueur(j, FicheLiee(j))).ToList(), chemin));
 
     /// <summary>Rapport d'un joueur de l'Observatoire ; s'il est suivi, ses notes, commentaires et notes de jeu y figurent aussi.</summary>
     public static Task ExporterFicheMonde(FicheMonde fiche, Joueur? suivi) =>
-        Exporter("Enregistrer le rapport du joueur", NomFichier("rapport", fiche.Joueur.Nom),
+        Exporter(L.T("Enregistrer le rapport du joueur"), NomFichier("rapport", fiche.Joueur.Nom),
             chemin => RapportPdf.GenererJoueur(suivi != null ? ConstructeurRapports.DepuisJoueur(suivi, fiche) : ConstructeurRapports.DepuisFicheMonde(fiche), chemin));
 
     /// <summary>Fiche Observatoire d'un joueur suivi (pour enrichir son rapport), ou null s'il n'est pas lié.</summary>
