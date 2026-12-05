@@ -7,7 +7,10 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <RootNamespace>ScoutLink</RootNamespace>
+    <Version>2.0.0</Version>
+    <Product>ScoutLink</Product>
     <UseWindowsForms>true</UseWindowsForms>
+    <UseWPF>true</UseWPF>
     <ApplicationIcon>ScoutLink.ico</ApplicationIcon>
     <EnableNETAnalyzers>true</EnableNETAnalyzers>
     <AnalysisLevel>latest</AnalysisLevel>
@@ -16,25 +19,21 @@
 
   <ItemGroup>
     <PackageReference Include="AngleSharp" Version="1.5.1" />
-    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4370.26" />
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="11.0.0" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="11.0.0" />
     <PackageReference Include="System.Speech" Version="10.0.0" />
   </ItemGroup>
 
   <ItemGroup>
     <Compile Remove="ScoutLink.Tests\**\*.cs" />
+    <Page Remove="ScoutLink.Tests\**\*.xaml" />
+    <!-- WinForms et WPF cohabitent : on évite les ambiguïtés (Color, Point, Image, Application…). -->
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
   </ItemGroup>
 
   <ItemGroup>
     <None Update="appsettings.json" CopyToOutputDirectory="PreserveNewest" />
-    <None Update="wwwroot\**\*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
-
-  <!-- On utilise uniquement WebView2 pour WinForms : la référence WPF est inutile. -->
-  <Target Name="RetirerReferenceWpfWebView2" BeforeTargets="ResolveAssemblyReferences">
-    <ItemGroup>
-      <Reference Remove="@(Reference)" Condition="'%(Filename)' == 'Microsoft.Web.WebView2.Wpf'" />
-    </ItemGroup>
-  </Target>
 
 </Project>

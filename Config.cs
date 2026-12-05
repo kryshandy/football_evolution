@@ -7,8 +7,7 @@ public static class Config
     private static readonly JsonSerializerOptions _json = new() { WriteIndented = true };
     private static string _cheminUtilisateur = Emplacements.Chemin("config.json");
 
-    public static string Version { get; private set; } = "1.2.0";
-    public static string HoteVirtuel { get; private set; } = "scoutlink.local";
+    public static string Version { get; private set; } = "2.0.0";
     public static int SeuilBonneProgression { get; private set; } = 3;
     public static int SeuilElite { get; private set; } = 90;
     public static int DureeCacheHeures { get; private set; } = 24;
@@ -18,7 +17,7 @@ public static class Config
     public static int TimeoutWebSecondes { get; private set; } = 15;
     public static int NbTentativesWeb { get; private set; } = 3;
     public static int DelaiRetryMillises { get; private set; } = 500;
-    public static string UserAgent { get; private set; } = "ScoutLink/1.2 (+local desktop app)";
+    public static string UserAgent { get; private set; } = "ScoutLink/2.0 (+local desktop app)";
     public static bool SourceWikipediaActive { get; private set; } = true;
     public static bool SourceTheSportsDbActive { get; private set; } = true;
     public static bool SourceWikidataActive { get; private set; } = true;
@@ -28,6 +27,12 @@ public static class Config
     public static int FootballDataSaison { get; private set; } = DateTime.Today.Year;
     public static int OcrDelaiSecondes { get; private set; } = 5;
     public static string OcrLangue { get; private set; } = "fr-FR";
+    public static string MondeUrlBase { get; private set; } = "https://pub-e682421888d945d684bcae8890b0ec20.r2.dev/data/";
+    public static int MondeActualisationAutoJours { get; private set; } = 7;
+    public static bool JeuSurveillanceActive { get; private set; } = true;
+    public static bool JeuEnregistrementAuto { get; private set; }
+    public static int JeuConfianceMin { get; private set; } = 60;
+    public static string[] JeuxConnus { get; private set; } = { "FC26", "FC25", "FC24", "FIFA23", "eFootball", "fm", "UFL" };
     public static int OcrZoneX { get; private set; }
     public static int OcrZoneY { get; private set; }
     public static int OcrZoneLargeur { get; private set; }
@@ -62,6 +67,13 @@ public static class Config
             if (p.CleFootballData != null) CleFootballData = p.CleFootballData.Trim();
             if (!string.IsNullOrWhiteSpace(p.FootballDataCompetition)) FootballDataCompetition = p.FootballDataCompetition.Trim().ToUpperInvariant();
             if (p.FootballDataSaison is int s) FootballDataSaison = Math.Clamp(s, 2000, 2100);
+            if (p.MondeActualisationAutoJours is int mj) MondeActualisationAutoJours = Math.Clamp(mj, 0, 90);
+            if (p.JeuSurveillanceActive is bool js) JeuSurveillanceActive = js;
+            if (p.JeuEnregistrementAuto is bool ja) JeuEnregistrementAuto = ja;
+            if (p.JeuConfianceMin is int jc) JeuConfianceMin = Math.Clamp(jc, 0, 100);
+            if (p.JeuxConnus != null)
+                JeuxConnus = p.JeuxConnus.Select(x => (x ?? "").Trim().Replace(".exe", "", StringComparison.OrdinalIgnoreCase))
+                    .Where(x => x.Length is > 0 and <= 60).Distinct(StringComparer.OrdinalIgnoreCase).Take(30).ToArray();
             if (p.OcrZoneX is int zx) OcrZoneX = Math.Max(0, zx);
             if (p.OcrZoneY is int zy) OcrZoneY = Math.Max(0, zy);
             if (p.OcrZoneLargeur is int zw) OcrZoneLargeur = Math.Max(0, zw);
@@ -76,9 +88,14 @@ public static class Config
                 ["SourceWikipediaActive"] = SourceWikipediaActive,
                 ["SourceWikidataActive"] = SourceWikidataActive,
                 ["SourceFootballDataActive"] = SourceFootballDataActive,
-                ["CleFootballData"] = CleFootballData,
+                ["CleFootballData"] = Secrets.Proteger(CleFootballData),
                 ["FootballDataCompetition"] = FootballDataCompetition,
                 ["FootballDataSaison"] = FootballDataSaison,
+                ["MondeActualisationAutoJours"] = MondeActualisationAutoJours,
+                ["JeuSurveillanceActive"] = JeuSurveillanceActive,
+                ["JeuEnregistrementAuto"] = JeuEnregistrementAuto,
+                ["JeuConfianceMin"] = JeuConfianceMin,
+                ["JeuxConnus"] = JeuxConnus,
                 ["OcrZoneX"] = OcrZoneX,
                 ["OcrZoneY"] = OcrZoneY,
                 ["OcrZoneLargeur"] = OcrZoneLargeur,
@@ -100,7 +117,9 @@ public static class Config
                 SourceTheSportsDbActive, SourceWikipediaActive, SourceWikidataActive, SourceFootballDataActive,
                 FootballDataCompetition, FootballDataSaison,
                 cleFootballDataConfiguree = !string.IsNullOrWhiteSpace(CleFootballData),
-                OcrZoneX, OcrZoneY, OcrZoneLargeur, OcrZoneHauteur
+                OcrZoneX, OcrZoneY, OcrZoneLargeur, OcrZoneHauteur,
+                MondeUrlBase, MondeActualisationAutoJours,
+                JeuSurveillanceActive, JeuEnregistrementAuto, JeuConfianceMin, JeuxConnus
             };
         }
     }
@@ -116,16 +135,19 @@ public static class Config
             if (appsettings)
             {
                 Version = Texte(r, "Version", Version);
-                HoteVirtuel = Texte(r, "HoteVirtuel", HoteVirtuel);
                 SeuilBonneProgression = Nombre(r, "SeuilBonneProgression", SeuilBonneProgression);
                 SeuilElite = Nombre(r, "SeuilElite", SeuilElite);
                 DureeCacheHeures = Nombre(r, "DureeCacheHeures", DureeCacheHeures);
                 QuotaJournalier = Nombre(r, "QuotaJournalier", QuotaJournalier);
                 CleTheSportsDb = Texte(r, "CleTheSportsDb", CleTheSportsDb);
-                UrlMiseAJour = Texte(r, "UrlMiseAJour", UrlMiseAJour);
+                string maj = Texte(r, "UrlMiseAJour", UrlMiseAJour);
+                // Mise à jour : HTTPS uniquement (une URL http permettrait de détourner le lien proposé).
+                UrlMiseAJour = maj.Length == 0 || (Uri.TryCreate(maj, UriKind.Absolute, out var um) && um.Scheme == Uri.UriSchemeHttps) ? maj : "";
                 NbTentativesWeb = Nombre(r, "NbTentativesWeb", NbTentativesWeb);
                 DelaiRetryMillises = Nombre(r, "DelaiRetryMillises", DelaiRetryMillises);
                 UserAgent = Texte(r, "UserAgent", UserAgent);
+                string url = Texte(r, "MondeUrlBase", MondeUrlBase);
+                if (Uri.TryCreate(url, UriKind.Absolute, out var u) && u.Scheme == Uri.UriSchemeHttps) MondeUrlBase = url;
             }
             TimeoutWebSecondes = Math.Clamp(Nombre(r, "TimeoutWebSecondes", TimeoutWebSecondes), 5, 120);
             OcrDelaiSecondes = Math.Clamp(Nombre(r, "OcrDelaiSecondes", OcrDelaiSecondes), 0, 15);
@@ -134,9 +156,16 @@ public static class Config
             SourceTheSportsDbActive = Bool(r, "SourceTheSportsDbActive", SourceTheSportsDbActive);
             SourceWikidataActive = Bool(r, "SourceWikidataActive", SourceWikidataActive);
             SourceFootballDataActive = Bool(r, "SourceFootballDataActive", SourceFootballDataActive);
-            CleFootballData = Texte(r, "CleFootballData", CleFootballData);
+            CleFootballData = Secrets.Deproteger(Texte(r, "CleFootballData", ""), CleFootballData);
             FootballDataCompetition = Texte(r, "FootballDataCompetition", FootballDataCompetition);
             FootballDataSaison = Nombre(r, "FootballDataSaison", FootballDataSaison);
+            MondeActualisationAutoJours = Math.Clamp(Nombre(r, "MondeActualisationAutoJours", MondeActualisationAutoJours), 0, 90);
+            JeuSurveillanceActive = Bool(r, "JeuSurveillanceActive", JeuSurveillanceActive);
+            JeuEnregistrementAuto = Bool(r, "JeuEnregistrementAuto", JeuEnregistrementAuto);
+            JeuConfianceMin = Math.Clamp(Nombre(r, "JeuConfianceMin", JeuConfianceMin), 0, 100);
+            if (r.TryGetProperty(nameof(JeuxConnus), out var jx) && jx.ValueKind == JsonValueKind.Array)
+                JeuxConnus = jx.EnumerateArray().Where(e => e.ValueKind == JsonValueKind.String).Select(e => e.GetString()!.Trim())
+                    .Where(x => x.Length is > 0 and <= 60).Distinct(StringComparer.OrdinalIgnoreCase).Take(30).ToArray();
             OcrZoneX = Math.Max(0, Nombre(r, "OcrZoneX", OcrZoneX));
             OcrZoneY = Math.Max(0, Nombre(r, "OcrZoneY", OcrZoneY));
             OcrZoneLargeur = Math.Max(0, Nombre(r, "OcrZoneLargeur", OcrZoneLargeur));
@@ -176,4 +205,9 @@ public record ParametresEntree(
     int? OcrZoneX = null,
     int? OcrZoneY = null,
     int? OcrZoneLargeur = null,
-    int? OcrZoneHauteur = null);
+    int? OcrZoneHauteur = null,
+    int? MondeActualisationAutoJours = null,
+    bool? JeuSurveillanceActive = null,
+    bool? JeuEnregistrementAuto = null,
+    int? JeuConfianceMin = null,
+    string[]? JeuxConnus = null);

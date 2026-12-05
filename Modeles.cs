@@ -34,6 +34,12 @@ public class Joueur
     public string IdExterne { get; set; } = "";
     public string IdApi { get; set; } = "";
     public string Photo { get; set; } = "";
+    /// <summary>Indice de forme réel (0-100) issu de l'Observatoire mondial ; -1 = inconnu.</summary>
+    public int Forme { get; set; } = -1;
+    /// <summary>Valeur marchande connue (EUR), 0 = inconnue.</summary>
+    public long ValeurEur { get; set; }
+    /// <summary>Date de la dernière synchronisation avec les données réelles.</summary>
+    public string SynchroLe { get; set; } = "";
     public List<Saison> Carriere { get; set; } = new();
     public List<Commentaire> Commentaires { get; set; } = new();
 
@@ -68,7 +74,7 @@ public class Joueur
         }
         double denominateur = n * sommeXX - sommeX * sommeX;
         double pente = denominateur == 0 ? 0 : (n * sommeXY - sommeX * sommeY) / denominateur;
-        int d = (int)Math.Round(pente);
+        int d = (int)Math.Round(pente, MidpointRounding.AwayFromZero);
         int dernier = Carriere[^1].Note;
 
         if (dernier >= Config.SeuilElite && d >= 0) return ("bon", d, $"Niveau élite maintenu ({dernier})");
@@ -97,7 +103,7 @@ public record JoueurReel(
 public record ConfigEntree(string? Cle = null, ParametresEntree? Parametres = null);
 
 public record NouvelleSaison(
-    [property: Required, StringLength(20)] string? Periode,
+    [property: Required, StringLength(20), RegularExpression(@"^\d{4}(-\d{2})?$", ErrorMessage = "Saison au format 2025-26 (ou 2025).")] string? Periode,
     [property: StringLength(80)] string? Club,
     [property: Range(0, 200)] int Matchs,
     [property: Range(0, 200)] int Buts,
@@ -117,6 +123,8 @@ public record Alerte(string Type, int JoueurId, string Nom, string Message);
 public class DepotFichier
 {
     public int SchemaVersion { get; set; } = 2;
+    /// <summary>Prochain identifiant à attribuer (jamais réutilisé).</summary>
+    public int ProchainId { get; set; } = 1;
     public List<Joueur> Joueurs { get; set; } = new();
 }
 
@@ -185,3 +193,6 @@ public record NouvelleEvaluation(
     string[]? Tags,
     int? JoueurId = null,
     int? ConfianceOcr = null);
+
+/// <summary>Données réelles appliquées à une fiche suivie lors d'une synchronisation.</summary>
+public sealed record SynchroReelle(string Club, int Age, string Poste, string Pays, string Photo, int Forme, long ValeurEur, List<Saison> Saisons);

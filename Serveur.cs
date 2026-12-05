@@ -1,3 +1,4 @@
+using System.Drawing;
 using System.Collections.Specialized;
 using System.ComponentModel.DataAnnotations;
 using System.Globalization;
@@ -29,7 +30,7 @@ public static class Serveur
         catch (JsonException) { return null; }
     }
 
-    private static bool Valider<T>(T objet, out string message) where T : class
+    public static bool Valider<T>(T objet, out string message) where T : class
     {
         var resultats = new List<ValidationResult>();
         if (Validator.TryValidateObject(objet, new ValidationContext(objet), resultats, true))
@@ -56,6 +57,7 @@ public static class Serveur
                 ? v.GetString() ?? "" : "";
             string url = doc.RootElement.TryGetProperty("url", out var u) && u.ValueKind == JsonValueKind.String
                 ? u.GetString() ?? "" : Config.UrlMiseAJour;
+            if (!Uri.TryCreate(url, UriKind.Absolute, out var lien) || lien.Scheme != Uri.UriSchemeHttps) url = "";
             bool plusRecent = Version.TryParse(distante, out var dist) && Version.TryParse(Config.Version, out var local) && dist > local;
             return Ok(new { disponible = plusRecent, version = distante, url });
         }
@@ -182,6 +184,9 @@ public static class Serveur
                 return Erreur(502, "Recherche impossible. Vérifiez votre connexion internet et réessayez.");
             }
         }
+
+        if (seg.Length >= 2 && seg[1] == "monde") return await RouterMonde(m, seg, q, corps);
+        if (seg.Length >= 2 && seg[1] == "jeu") return RouterJeu(m, seg, corps);
 
         if (seg.Length < 2) return Erreur(404, "Route inconnue.");
         if (seg[1] != "joueurs" && seg[1] != "style-jeu") return Erreur(404, "Route inconnue.");
@@ -374,29 +379,25 @@ public static class Serveur
                     return Erreur(500, "Lecture OCR impossible : " + ex.Message);
                 }
 
-                return Ok(new
-                {
-                    analyse.Ok,
-                    analyse.Cote,
-                    analyse.Confiance,
-                    indicateurs = new
-                    {
-                        analyse.Indicateurs.Construction,
-                        analyse.Indicateurs.Pression,
-                        analyse.Indicateurs.Possession,
-                        analyse.Indicateurs.Transition,
-                        analyse.Indicateurs.Finition,
-                        analyse.Indicateurs.Creativite,
-                        analyse.Indicateurs.Discipline,
-                        score = StyleJeuEvaluator.CalculerScoreGlobal(analyse.Indicateurs),
-                        resume = StyleJeuEvaluator.Resume(analyse.Indicateurs)
-                    },
-                    analyse.Stats,
-                    analyse.Avertissements,
-                    texte = analyse.TexteBrut,
-                    delai,
-                    imageBase64
-                });
+                return Ok(ProjeterAnalyse(analyse, delai, imageBase64));
+            }
+        }
+
+        // ---------- OCR d'une image importée (photo de TV, capture console, mobile) ----------
+        if (seg.Length == 3 && seg[1] == "style-jeu" && seg[2] == "ocr-image" && m == "POST")
+        {
+            if (!OcrEcran.Disponible)
+                return Erreur(503, "Aucun moteur OCR Windows n'est installé. Ajoutez une langue d'OCR dans les paramètres Windows.");
+            var e = Lire<OcrImageEntree>(corps);
+            if (e == null || string.IsNullOrWhiteSpace(e.ImageBase64)) return Erreur(400, "Image manquante.");
+            Bitmap image;
+            try { image = CaptureFenetre.DepuisBase64(e.ImageBase64); }
+            catch (Exception ex) when (ex is FormatException or InvalidDataException or ArgumentException)
+            { return Erreur(400, ex is FormatException ? "Image illisible." : ex.Message); }
+            using (image)
+            {
+                var c = await Task.Run(() => ServiceJeu.TraiterAsync(image, string.IsNullOrWhiteSpace(e.Jeu) ? "Import d'image" : e.Jeu!.Trim(), "image", e.Cote));
+                return c.Erreur != null ? Erreur(500, c.Erreur) : Ok(c);
             }
         }
 
@@ -464,6 +465,97 @@ public static class Serveur
         return Erreur(404, "Route inconnue.");
     }
 
+    /// <summary>Sélecteur de dossier (posé par la fenêtre, null en tests).</summary>
+    public static Func<string?>? ChoisirDossier { get; set; }
+
+    private static async Task<(int, string, string)> RouterMonde(string m, string[] seg, NameValueCollection q, string corps)
+    {
+        if (seg.Length == 3 && seg[2] == "etat" && m == "GET") return Ok(ServiceMonde.Etat());
+
+        if (seg.Length == 3 && seg[2] == "actualiser" && m == "POST")
+        {
+            var e = Lire<MondeActualiserEntree>(corps) ?? new MondeActualiserEntree();
+            string? dossier = null;
+            if (e.DossierLocal)
+            {
+                dossier = ChoisirDossier?.Invoke();
+                if (string.IsNullOrWhiteSpace(dossier)) return Erreur(400, "Aucun dossier choisi.");
+            }
+            if (!ServiceMonde.Demarrer(dossier, _donnees)) return Erreur(409, "Une actualisation est déjà en cours.");
+            return Ok(ServiceMonde.Etat());
+        }
+
+        if (!ServiceMonde.Base.Existe && !(seg.Length == 3 && seg[2] == "filtres"))
+            return Erreur(404, "Observatoire vide : lancez « Télécharger les données réelles ».");
+
+        if (seg.Length == 3 && seg[2] == "filtres" && m == "GET") return Ok(await Task.Run(ServiceMonde.Base.Filtres));
+        if (seg.Length == 3 && seg[2] == "tableau" && m == "GET") return Ok(await Task.Run(ServiceMonde.Base.Tableau));
+
+        if (seg.Length == 3 && seg[2] == "classement" && m == "GET")
+        {
+            static int N(string? v, int d) => int.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out int n) ? n : d;
+            var f = new FiltreMonde(
+                Q: (q["q"] ?? "").Trim() is { Length: > 0 and <= 80 } t ? t : null,
+                Pays: q["pays"], Poste: q["poste"], Competition: q["competition"],
+                AgeMin: Math.Clamp(N(q["ageMin"], 0), 0, 60), AgeMax: Math.Clamp(N(q["ageMax"], 99), 0, 99),
+                Tri: q["tri"] ?? "forme", Page: Math.Max(1, N(q["page"], 1)), Taille: Math.Clamp(N(q["taille"], 50), 1, 200),
+                MinutesMin: Math.Clamp(N(q["minutesMin"], 0), 0, 5000));
+            var (lignes, total) = await Task.Run(() => ServiceMonde.Base.Classement(f));
+            return Ok(new { total, page = f.Page, taille = f.Taille, lignes });
+        }
+
+        if (seg.Length >= 4 && seg[2] == "joueurs" && long.TryParse(seg[3], NumberStyles.Integer, CultureInfo.InvariantCulture, out long idMonde))
+        {
+            if (seg.Length == 4 && m == "GET")
+            {
+                var fiche = await Task.Run(() => ServiceMonde.Base.Fiche(idMonde));
+                if (fiche == null) return Erreur(404, "Joueur introuvable dans l'Observatoire.");
+                var local = _donnees.TrouverReel(ServiceMonde.PrefixeId + idMonde.ToString(CultureInfo.InvariantCulture), null);
+                return Ok(new { fiche, suiviLocalId = local?.Suivi == true ? local.Id : (int?)null });
+            }
+            if (seg.Length == 5 && seg[4] == "suivre" && m == "POST")
+            {
+                var j = await Task.Run(() => ServiceMonde.Suivre(idMonde, _donnees));
+                return j == null ? Erreur(404, "Joueur introuvable dans l'Observatoire.") : Ok(j);
+            }
+        }
+        return Erreur(404, "Route inconnue.");
+    }
+
+    private static (int, string, string) RouterJeu(string m, string[] seg, string corps)
+    {
+        if (seg.Length == 3 && seg[2] == "etat" && m == "GET") return Ok(ServiceJeu.Etat());
+        if (seg.Length == 3 && seg[2] == "capturer" && m == "POST") { ServiceJeu.CaptureRaccourci(); return Ok(ServiceJeu.Etat()); }
+        if (seg.Length == 4 && seg[2] == "captures" && m == "DELETE" && int.TryParse(seg[3], out int id))
+            return ServiceJeu.Supprimer(id) ? Ok(new { ok = true }) : Erreur(404, "Capture introuvable.");
+        return Erreur(404, "Route inconnue.");
+    }
+
+    /// <summary>Vue d'une analyse OCR pour l'interface (partagée par capture d'écran, raccourci jeu et import d'image).</summary>
+    public static object ProjeterAnalyse(AnalyseStyleJeuOcr analyse, int delai, string? imageBase64) => new
+    {
+        analyse.Ok,
+        analyse.Cote,
+        analyse.Confiance,
+        indicateurs = new
+        {
+            analyse.Indicateurs.Construction,
+            analyse.Indicateurs.Pression,
+            analyse.Indicateurs.Possession,
+            analyse.Indicateurs.Transition,
+            analyse.Indicateurs.Finition,
+            analyse.Indicateurs.Creativite,
+            analyse.Indicateurs.Discipline,
+            score = StyleJeuEvaluator.CalculerScoreGlobal(analyse.Indicateurs),
+            resume = StyleJeuEvaluator.Resume(analyse.Indicateurs)
+        },
+        analyse.Stats,
+        analyse.Avertissements,
+        texte = analyse.TexteBrut,
+        delai,
+        imageBase64
+    };
+
     private static object ProjeterSession(EvaluationSession s) => new
     {
         s.Id, s.JoueurId, s.NomJoueur, s.Jeu, s.Plateforme,
@@ -486,6 +578,12 @@ public static class Serveur
         return new Rectangle(e.ZoneX ?? 0, e.ZoneY ?? 0, l, h);
     }
 }
+
+/// <summary>Image à lire par OCR (base64, éventuellement préfixée data:image/...).</summary>
+public record OcrImageEntree(string? ImageBase64, string? Cote, string? Jeu);
+
+/// <summary>Demande d'actualisation de l'Observatoire mondial.</summary>
+public record MondeActualiserEntree(bool DossierLocal = false);
 
 /// <summary>Entrée pour l'import JSON de sessions d'évaluation.</summary>
 public record StyleJeuImportEntree([property: Required] string? Json);

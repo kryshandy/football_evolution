@@ -1,0 +1,134 @@
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.Globalization;
+
+/// <summary>Capture effectuée pendant une session de jeu, en attente de validation ou déjà enregistrée.</summary>
+public sealed record CaptureJeu(int Id, string Date, string Jeu, string Origine, AnalyseStyleJeuOcr? Analyse, int Confiance, bool Enregistree, int? SessionId, string? Erreur);
+
+/// <summary>
+/// « Mode jeu » : quand un jeu de football tourne, le raccourci global capture la fenêtre du jeu
+/// (écran de statistiques de fin de match), lance l'OCR local, puis enregistre la fiche
+/// automatiquement si la confiance est suffisante, ou la met en attente de validation.
+/// </summary>
+public static class ServiceJeu
+{
+    private static readonly object _verrou = new();
+    private static readonly List<CaptureJeu> _captures = new();
+    private static int _prochainId = 1;
+    private static int _enCours;
+    private static readonly string[] TagsAuto = { "auto" };
+
+    public static SurveillanceJeux? Surveillance { get; set; }
+    public static string Raccourci { get; set; } = "Ctrl+Maj+S";
+    public static bool RaccourciActif { get; set; }
+    public static Action<string, object?>? Emettre { get; set; }
+    public static Action<string, string>? Notifier { get; set; }
+
+    public static object Etat()
+    {
+        var jeu = Surveillance?.Actuel;
+        lock (_verrou)
+            return new
+            {
+                surveillance = Config.JeuSurveillanceActive,
+                jeu = jeu == null ? null : new { jeu.Nom, jeu.Exe, depuis = jeu.Depuis.ToString("HH:mm", CultureInfo.InvariantCulture) },
+                raccourci = Raccourci,
+                raccourciActif = RaccourciActif,
+                enregistrementAuto = Config.JeuEnregistrementAuto,
+                confianceMin = Config.JeuConfianceMin,
+                jeuxConnus = Config.JeuxConnus,
+                captures = _captures.AsEnumerable().Reverse().Take(20).ToList()
+            };
+    }
+
+    /// <summary>Appelé par le raccourci global, sur le thread UI : capture puis traitement en tâche de fond.</summary>
+    public static void CaptureRaccourci()
+    {
+        if (Interlocked.Exchange(ref _enCours, 1) == 1) return; // pas de double capture
+        Bitmap? image = null;
+        string jeu;
+        try
+        {
+            var (hwnd, pid) = CaptureFenetre.PremierPlan();
+            var detecte = Surveillance?.Actuel;
+            jeu = detecte != null && detecte.Pid == pid ? detecte.Nom : "Jeu (fenêtre au premier plan)";
+            image = CaptureFenetre.Capturer(hwnd);
+        }
+        catch (Exception ex)
+        {
+            Interlocked.Exchange(ref _enCours, 0);
+            Ajouter(new CaptureJeu(0, Maintenant(), "?", "raccourci", null, 0, false, null, ex.Message));
+            Notifier?.Invoke("Capture impossible", ex.Message);
+            return;
+        }
+        var img = image;
+        _ = Task.Run(async () =>
+        {
+            try { await TraiterAsync(img, jeu, "raccourci", null).ConfigureAwait(false); }
+            finally { img.Dispose(); Interlocked.Exchange(ref _enCours, 0); }
+        });
+    }
+
+    /// <summary>OCR + analyse d'une image (capture de jeu, photo de TV, capture console).</summary>
+    public static async Task<CaptureJeu> TraiterAsync(Bitmap image, string jeu, string origine, string? cote, string? nomJoueur = null)
+    {
+        try
+        {
+            var ocr = await OcrEcran.LireAsync(image).ConfigureAwait(false);
+            var analyse = ParseurStatsFifa.Analyser(ocr, cote);
+            int? sessionId = null;
+            bool auto = Config.JeuEnregistrementAuto && analyse.Ok && analyse.Confiance >= Config.JeuConfianceMin;
+            if (auto)
+            {
+                var i = analyse.Indicateurs;
+                var eval = new NouvelleEvaluation(nomJoueur ?? "Mes matchs", jeu.Length > 20 ? jeu[..20] : jeu, origine == "raccourci" ? "PC" : "Console/Mobile", 1,
+                    i.Construction, i.Pression, i.Possession, i.Transition, i.Finition, i.Creativite, i.Discipline,
+                    "Capture automatique (" + origine + ")", TagsAuto, null, analyse.Confiance);
+                sessionId = StyleJeuService.Ajouter(eval, 0, eval.NomJoueur!).Id;
+            }
+            var c = Ajouter(new CaptureJeu(0, Maintenant(), jeu, origine, analyse, analyse.Confiance, auto, sessionId, null));
+            Notifier?.Invoke(auto ? "Statistiques enregistrées" : "Statistiques lues — à valider",
+                $"{jeu} · confiance {analyse.Confiance} %" + (auto ? "" : " · ouvrez ScoutLink › Mode jeu pour valider."));
+            return c;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            Journal.Erreur("Traitement capture de jeu", ex);
+            var c = Ajouter(new CaptureJeu(0, Maintenant(), jeu, origine, null, 0, false, null, "Lecture OCR impossible : " + ex.Message));
+            Notifier?.Invoke("Lecture impossible", ex.Message);
+            return c;
+        }
+    }
+
+    private static CaptureJeu Ajouter(CaptureJeu c)
+    {
+        CaptureJeu finale;
+        lock (_verrou)
+        {
+            finale = c with { Id = _prochainId++ };
+            _captures.Add(finale);
+            if (_captures.Count > 50) _captures.RemoveAt(0);
+        }
+        Emettre?.Invoke("jeu", new { type = "capture", capture = finale });
+        return finale;
+    }
+
+    /// <summary>Marque une capture comme enregistrée (après validation manuelle).</summary>
+    public static void MarquerEnregistree(int id, int sessionId)
+    {
+        lock (_verrou)
+        {
+            int i = _captures.FindIndex(c => c.Id == id);
+            if (i >= 0) _captures[i] = _captures[i] with { Enregistree = true, SessionId = sessionId };
+        }
+    }
+
+    public static IReadOnlyList<CaptureJeu> Captures() { lock (_verrou) return _captures.AsEnumerable().Reverse().ToList(); }
+
+    public static bool Supprimer(int id)
+    {
+        lock (_verrou) return _captures.RemoveAll(c => c.Id == id) > 0;
+    }
+
+    private static string Maintenant() => DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
+}

@@ -32,7 +32,7 @@ public static class StyleJeuService
             if (!File.Exists(_chemin)) return;
             var liste = JsonSerializer.Deserialize<List<EvaluationSession>>(File.ReadAllText(_chemin));
             if (liste == null) return;
-            foreach (var s in liste)
+            foreach (var s in liste.Select(Valider).OfType<EvaluationSession>())
             {
                 s.Id = _nextId++;
                 _sessions.Add(s);
@@ -40,8 +40,32 @@ public static class StyleJeuService
         }
         catch (Exception ex)
         {
-            Journal.Erreur("Chargement style de jeu", ex);
+            // Fichier illisible : on le met de côté avant que la prochaine sauvegarde ne l'écrase.
+            _sessions.Clear();
+            _nextId = 1;
+            try { File.Copy(_chemin, _chemin + ".corrompu-" + DateTime.Now.ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture), true); }
+            catch (IOException) { /* déjà journalisé ci-dessous */ }
+            Journal.Erreur("Chargement style de jeu (copie de secours conservée)", ex);
         }
+    }
+
+    /// <summary>Normalise une session lue d'un fichier : rejette les entrées nulles, borne les indicateurs.</summary>
+    private static EvaluationSession? Valider(EvaluationSession? s)
+    {
+        if (s == null) return null;
+        s.Indicateurs ??= new StyleJeu();
+        var i = s.Indicateurs;
+        i.Construction = Math.Clamp(i.Construction, 0, 100); i.Pression = Math.Clamp(i.Pression, 0, 100);
+        i.Possession = Math.Clamp(i.Possession, 0, 100); i.Transition = Math.Clamp(i.Transition, 0, 100);
+        i.Finition = Math.Clamp(i.Finition, 0, 100); i.Creativite = Math.Clamp(i.Creativite, 0, 100);
+        i.Discipline = Math.Clamp(i.Discipline, 0, 100);
+        s.NomJoueur = (s.NomJoueur ?? "").Trim();
+        if (s.NomJoueur.Length == 0) s.NomJoueur = "Mes matchs";
+        s.Jeu ??= ""; s.Plateforme ??= ""; s.Commentaire ??= "";
+        s.Tags = (s.Tags ?? new()).Where(t => !string.IsNullOrWhiteSpace(t)).Take(20).ToList();
+        s.Matchs = Math.Clamp(s.Matchs, 0, 1000);
+        s.JoueurId = Math.Max(0, s.JoueurId);
+        return s;
     }
 
     private static void Sauver()
@@ -141,14 +165,17 @@ public static class StyleJeuService
         try
         {
             var liste = JsonSerializer.Deserialize<List<EvaluationSession>>(json);
-            if (liste == null) return false;
+            if (liste == null || liste.Count > 100_000) return false;
+            // Validation complète avant de toucher aux sessions existantes.
+            var valides = liste.Select(Valider).ToList();
+            if (valides.Any(s => s == null)) return false;
             lock (_verrou)
             {
                 _sessions.Clear();
                 _nextId = 1;
-                foreach (var s in liste)
+                foreach (var s in valides)
                 {
-                    s.Id = _nextId++;
+                    s!.Id = _nextId++;
                     _sessions.Add(s);
                 }
                 _charge = true;
@@ -156,6 +183,6 @@ public static class StyleJeuService
             }
             return true;
         }
-        catch { return false; }
+        catch (JsonException) { return false; }
     }
 }

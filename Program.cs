@@ -1,6 +1,7 @@
-using System.Diagnostics;
 using System.Runtime.InteropServices;
-using System.Windows.Forms;
+using System.Windows;
+using System.Windows.Threading;
+using ScoutLink.Ui;
 
 public static class Program
 {
@@ -20,15 +21,33 @@ public static class Program
         using var mutex = new Mutex(true, @"Local\ScoutLink_" + Config.Version, out bool premiereInstance);
         if (!premiereInstance)
         {
-            uint msg = RegisterWindowMessage(MessageAfficher);
-            PostMessage(HwndBroadcast, msg, IntPtr.Zero, IntPtr.Zero);
+            // Une instance tourne déjà : on lui demande de se réafficher.
+            PostMessage(HwndBroadcast, RegisterWindowMessage(MessageAfficher), IntPtr.Zero, IntPtr.Zero);
             return;
         }
 
-        Journal.Info("Démarrage de ScoutLink " + Config.Version);
-        Application.EnableVisualStyles();
-        Application.SetCompatibleTextRenderingDefault(false);
-        Application.Run(new Fenetre());
+        Journal.Info("Démarrage de ScoutLink " + Config.Version + " (interface native WPF)");
+        System.Windows.Forms.Application.EnableVisualStyles();
+
+        var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("/ScoutLink;component/Ui/Theme.xaml", UriKind.Relative) });
+        Theme.Appliquer(Preferences.Theme == "clair" ? Theme.Clair : Theme.Stade, app.Resources);
+
+        app.DispatcherUnhandledException += (_, e) =>
+        {
+            e.Handled = true;
+            Journal.Erreur("Exception non gérée (interface)", e.Exception);
+            // Le gestionnaire ne doit jamais lever lui-même : sinon l'application se ferme.
+            try { Notif.Erreur("Une erreur inattendue est survenue : " + e.Exception.Message + " (détail dans le journal)."); }
+            catch (Exception ex) { Journal.Erreur("Affichage de l'erreur impossible", ex); }
+        };
+        TaskScheduler.UnobservedTaskException += (_, e) => { Journal.Erreur("Tâche non observée", e.Exception); e.SetObserved(); };
+
+        var depot = new Depot();
+        Serveur.DefinirDepot(depot);
+        var fenetre = new FenetrePrincipale(depot);
+        fenetre.Show();
+        app.Run();
         Journal.Info("Arrêt de ScoutLink");
     }
 }

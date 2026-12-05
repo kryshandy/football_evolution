@@ -19,4 +19,6 @@ public interface IDepot
     Joueur? AjouterCommentaire(int id, string texte);
     Joueur? DefinirIdApi(int id, string idApi);
     List<Alerte> Alertes();
+    /// <summary>Met à jour une fiche suivie depuis les données réelles (club, âge, forme, saisons).</summary>
+    Joueur? Synchroniser(int id, SynchroReelle s);
 }

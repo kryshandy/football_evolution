@@ -7,7 +7,7 @@ using System.Text.RegularExpressions;
 public class SourceFootballData : ISourceDonneesWeb
 {
     public string Nom => "Football-Data.org";
-    public string CleCache => "web:footballdata:competitions";
+    public string CleCache => "web:footballdata:" + Config.FootballDataCompetition + ":" + Config.FootballDataSaison.ToString(CultureInfo.InvariantCulture);
     public bool Active => Config.SourceFootballDataActive && !string.IsNullOrWhiteSpace(Config.CleFootballData);
 
     public async Task<SourceResult> MettreAJourAsync(IDepot depot, CancellationToken ct = default)
@@ -45,7 +45,7 @@ public class SourceFootballData : ISourceDonneesWeb
                 {
                     if (!m.TryGetProperty(equipeKey, out var equipe)) continue;
                     string nomEquipe = Txt(equipe, "name");
-                    string idEquipe = Txt(equipe, "id");
+                    string idEquipe = Id(equipe, "id");
                     if (string.IsNullOrWhiteSpace(idEquipe) || !equipesVues.Add(idEquipe)) continue;
                     string urlJoueurs = $"{baseUrl}/teams/{idEquipe}";
                     try
@@ -143,6 +143,15 @@ public class SourceFootballData : ISourceDonneesWeb
         if (p.Contains("forward") || p.Contains("attacker")) return "Attaquant";
         return "Inconnu";
     }
+
+    /// <summary>Identifiant numérique (Football-Data renvoie des nombres, pas des chaînes).</summary>
+    public static string Id(JsonElement e, string nom) =>
+        e.TryGetProperty(nom, out var v) ? v.ValueKind switch
+        {
+            JsonValueKind.Number when v.TryGetInt64(out long n) => n.ToString(CultureInfo.InvariantCulture),
+            JsonValueKind.String => v.GetString() ?? "",
+            _ => ""
+        } : "";
 
     private static string Txt(JsonElement e, string nom) => e.TryGetProperty(nom, out var v) && v.ValueKind == JsonValueKind.String ? (v.GetString() ?? "") : "";
 

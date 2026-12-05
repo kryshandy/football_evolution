@@ -25,7 +25,7 @@ public static class Secrets
                     byte[] bytes = Convert.FromBase64String(brut[Prefixe.Length..]);
                     return Encoding.UTF8.GetString(ProtectedData.Unprotect(bytes, null, DataProtectionScope.CurrentUser));
                 }
-                catch (CryptographicException)
+                catch (Exception ex) when (ex is CryptographicException or FormatException)
                 {
                     Journal.Erreur("Impossible de déchiffrer la clé API : saisissez-la de nouveau.");
                     return "";
@@ -45,4 +45,28 @@ public static class Secrets
     }
 
     public static bool EstConfiguree => Cle != "";
+
+    /// <summary>Chiffre une valeur sensible (DPAPI, utilisateur courant) pour l'écrire dans un fichier de configuration.</summary>
+    public static string Proteger(string valeur)
+    {
+        if (string.IsNullOrEmpty(valeur)) return "";
+        byte[] bytes = ProtectedData.Protect(Encoding.UTF8.GetBytes(valeur), null, DataProtectionScope.CurrentUser);
+        return Prefixe + Convert.ToBase64String(bytes);
+    }
+
+    /// <summary>Déchiffre une valeur écrite par <see cref="Proteger"/> ; accepte une ancienne valeur en clair.</summary>
+    public static string Deproteger(string stocke, string defaut = "")
+    {
+        if (string.IsNullOrWhiteSpace(stocke)) return defaut;
+        if (!stocke.StartsWith(Prefixe, StringComparison.Ordinal)) return stocke.Trim();
+        try
+        {
+            return Encoding.UTF8.GetString(ProtectedData.Unprotect(Convert.FromBase64String(stocke[Prefixe.Length..]), null, DataProtectionScope.CurrentUser));
+        }
+        catch (Exception ex) when (ex is CryptographicException or FormatException)
+        {
+            Journal.Erreur("Valeur chiffrée illisible : saisissez-la de nouveau.");
+            return defaut;
+        }
+    }
 }

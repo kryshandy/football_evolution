@@ -62,7 +62,7 @@ public class SourceWikipedia : ISourceDonneesWeb
                     {
                         Nom = joueur,
                         Pays = "",
-                        Age = 18,
+                        Age = 0, // âge inconnu : jamais inventé
                         Poste = "Inconnu",
                         Club = string.IsNullOrWhiteSpace(club) ? "Sans club" : club,
                         Reel = true,

@@ -106,9 +106,19 @@ public static class ApiFootball
                     string detail = MessageHttp((int)reponse.StatusCode, contenu);
                     throw new ApiException(detail);
                 }
-                using (var validation = JsonDocument.Parse(contenu)) { }
-                CacheApi.Ecrire(cleCache, contenu);
                 CacheApi.NoterRequete();
+                // API-Football répond souvent HTTP 200 avec un champ « errors » (quota, clé, paramètre) :
+                // ces réponses ne doivent jamais être mises en cache, sinon l'erreur persisterait 24 h.
+                using (var validation = JsonDocument.Parse(contenu))
+                {
+                    string? erreurApi = PremiereErreur(validation.RootElement);
+                    if (erreurApi != null)
+                    {
+                        string m = MessageHttp(200, erreurApi);
+                        throw new ApiException(m.StartsWith("Erreur API-Football", StringComparison.Ordinal) ? "API-Football : " + erreurApi : m);
+                    }
+                }
+                CacheApi.Ecrire(cleCache, contenu);
                 return JsonDocument.Parse(contenu);
             }
             catch (ApiException) { throw; }
@@ -267,8 +277,8 @@ public static class ApiFootball
             if (matchs == 0) continue;
 
             int noteFinale = minutesNotees > 0
-                ? Math.Clamp((int)Math.Round(sommeNote / minutesNotees * 10), 40, 99)
-                : Math.Min(99, 50 + (int)Math.Round(60.0 * (buts + passes) / Math.Max(matchs, 1)));
+                ? Math.Clamp((int)Math.Round(sommeNote / minutesNotees * 10, MidpointRounding.AwayFromZero), 40, 99)
+                : Math.Min(99, 50 + (int)Math.Round(60.0 * (buts + passes) / Math.Max(matchs, 1), MidpointRounding.AwayFromZero));
 
             saisons.Add(new Saison
             {

@@ -1,4 +1,4 @@
-<#
+﻿<#
     Publie ScoutLink en un seul exécutable Windows.
     Essaie d'abord self-contained (aucun .NET à installer chez l'utilisateur).
     Si les packs runtime ne peuvent pas être téléchargés, repli framework-dependent
@@ -13,8 +13,10 @@ $sortie = Join-Path $PSScriptRoot 'publish\ScoutLink'
 Write-Host 'Nettoyage de la publication précédente…'
 if (Test-Path $sortie) { Remove-Item $sortie -Recurse -Force }
 
-$commun = @($projet, '--configuration', 'Release', '-p:PublishSingleFile=true', '--output', $sortie)
-$selfContained = $commun + @('--runtime', 'win-x64', '--self-contained', 'true', '-p:IncludeNativeLibrariesForSelfExtract=true')
+# IncludeNativeLibrariesForSelfExtract : la bibliothèque native SQLite (e_sqlite3.dll) est embarquée dans l'exe
+# dans les deux modes ; sans elle, l'Observatoire mondial ne pourrait pas ouvrir sa base.
+$commun = @($projet, '--configuration', 'Release', '-p:PublishSingleFile=true', '-p:IncludeNativeLibrariesForSelfExtract=true', '--output', $sortie)
+$selfContained = $commun + @('--runtime', 'win-x64', '--self-contained', 'true')
 $frameworkDep = $commun + @('--runtime', 'win-x64', '--self-contained', 'false')
 
 Write-Host 'Publication self-contained (win-x64, fichier unique)…'
@@ -50,7 +52,7 @@ try {
     $raccourci.TargetPath = $exe
     $raccourci.WorkingDirectory = $sortie
     $raccourci.IconLocation = "$exe,0"
-    $raccourci.Description = 'ScoutLink — repérage de talents'
+    $raccourci.Description = 'ScoutLink — observatoire du football'
     $raccourci.Save()
     Write-Host "Raccourci   : $lnk"
 } catch {

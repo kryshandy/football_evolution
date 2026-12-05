@@ -9,6 +9,8 @@ public class Depot : IDepot
     private readonly string _chemin;
     private readonly object _verrou = new();
     private readonly List<Joueur> _joueurs;
+    /// <summary>Identifiants jamais réutilisés : une session de style liée à un joueur supprimé ne passe pas à un autre.</summary>
+    private int _prochainId = 1;
     private static readonly string AuditChemin = Emplacements.Chemin("audit.jsonl");
 
     public string ErreurChargement { get; }
@@ -17,6 +19,7 @@ public class Depot : IDepot
     {
         _chemin = chemin ?? Emplacements.Chemin("joueurs.json");
         (_joueurs, ErreurChargement) = Charger();
+        _prochainId = Math.Max(_prochainId, _joueurs.Count == 0 ? 1 : _joueurs.Max(x => x.Id) + 1);
     }
 
     private (List<Joueur> liste, string erreur) Charger()
@@ -30,6 +33,8 @@ public class Depot : IDepot
                 var fichier = JsonSerializer.Deserialize<DepotFichier>(texte, Serveur.Json);
                 if (fichier?.Joueurs != null)
                 {
+                    fichier.Joueurs.RemoveAll(j => j == null);
+                    _prochainId = Math.Max(1, fichier.ProchainId);
                     foreach (var j in fichier.Joueurs) Preparer(j);
                     return (fichier.Joueurs, "");
                 }
@@ -40,6 +45,7 @@ public class Depot : IDepot
                 var anciens = JsonSerializer.Deserialize<List<Joueur>>(texte, Serveur.Json);
                 if (anciens != null)
                 {
+                    anciens.RemoveAll(j => j == null);
                     foreach (var j in anciens) Preparer(j);
                     return (anciens, "");
                 }
@@ -57,13 +63,18 @@ public class Depot : IDepot
 
     private static void Preparer(Joueur j)
     {
-        j.TrierCarriere();
         j.Commentaires ??= new List<Commentaire>();
+        j.Carriere ??= new List<Saison>();
+        j.Carriere.RemoveAll(s => s == null);
+        j.Commentaires.RemoveAll(c => c == null);
+        j.Nom ??= ""; j.Pays ??= ""; j.Poste ??= ""; j.Club ??= "";
+        j.IdExterne ??= ""; j.IdApi ??= ""; j.Photo ??= ""; j.SynchroLe ??= "";
+        j.TrierCarriere();
     }
 
     private void Sauver()
     {
-        var fichier = new DepotFichier { SchemaVersion = SchemaVersion, Joueurs = _joueurs };
+        var fichier = new DepotFichier { SchemaVersion = SchemaVersion, ProchainId = _prochainId, Joueurs = _joueurs };
         Emplacements.EcrireAtomique(_chemin, JsonSerializer.Serialize(fichier, Serveur.Json));
     }
 
@@ -79,22 +90,50 @@ public class Depot : IDepot
 
     public string Exporter()
     {
-        lock (_verrou) return JsonSerializer.Serialize(new DepotFichier { SchemaVersion = SchemaVersion, Joueurs = _joueurs }, Serveur.Json);
+        lock (_verrou) return JsonSerializer.Serialize(new DepotFichier { SchemaVersion = SchemaVersion, ProchainId = _prochainId, Joueurs = _joueurs }, Serveur.Json);
     }
 
+    /// <summary>
+    /// Remplace toutes les fiches (restauration d'une sauvegarde). La nouvelle liste est construite
+    /// et validée avant d'être substituée : une entrée invalide n'efface jamais les données actuelles.
+    /// Les identifiants d'origine sont conservés s'ils sont valides et uniques.
+    /// </summary>
     public void Remplacer(List<Joueur> joueurs)
     {
+        ArgumentNullException.ThrowIfNull(joueurs);
+        if (joueurs.Any(j => j == null)) throw new ArgumentException("La sauvegarde contient des entrées vides.", nameof(joueurs));
+        var nouvelle = new List<Joueur>(joueurs.Count);
+        var vus = new HashSet<int>();
+        foreach (var j in joueurs)
+        {
+            Preparer(j);
+            j.Age = Math.Clamp(j.Age, 0, 60);
+            j.Vitesse = Math.Clamp(j.Vitesse, 0, 100); j.Technique = Math.Clamp(j.Technique, 0, 100);
+            j.Passes = Math.Clamp(j.Passes, 0, 100); j.Placement = Math.Clamp(j.Placement, 0, 100);
+            j.Forme = Math.Clamp(j.Forme, -1, 100);
+            foreach (var s in j.Carriere) s.Note = Math.Clamp(s.Note, 0, 100);
+            if (j.Id <= 0 || !vus.Add(j.Id)) j.Id = 0;
+            nouvelle.Add(j);
+        }
+        int prochain = Math.Max(1, vus.Count == 0 ? 1 : vus.Max() + 1);
+        foreach (var j in nouvelle.Where(j => j.Id == 0)) j.Id = prochain++;
+
         lock (_verrou)
         {
+            var ancienne = _joueurs.ToList();
+            int ancienProchain = _prochainId;
             _joueurs.Clear();
-            int id = 1;
-            foreach (var j in joueurs)
+            _joueurs.AddRange(nouvelle);
+            _prochainId = Math.Max(_prochainId, prochain);
+            try { Sauver(); }
+            catch
             {
-                j.Id = id++;
-                Preparer(j);
-                _joueurs.Add(j);
+                // Écriture impossible : la mémoire reste alignée sur le fichier (rien n'est perdu).
+                _joueurs.Clear();
+                _joueurs.AddRange(ancienne);
+                _prochainId = ancienProchain;
+                throw;
             }
-            Sauver();
             Audit("import", _joueurs.Count + " joueurs importés");
         }
     }
@@ -120,7 +159,7 @@ public class Depot : IDepot
     {
         lock (_verrou)
         {
-            j.Id = _joueurs.Count == 0 ? 1 : _joueurs.Max(x => x.Id) + 1;
+            j.Id = _idSuivant();
             Preparer(j);
             _joueurs.Add(j);
             Sauver();
@@ -142,8 +181,12 @@ public class Depot : IDepot
                 cible = _joueurs.FirstOrDefault(x => x.Reel && x.IdExterne == source.IdExterne);
             if (cible == null && !string.IsNullOrWhiteSpace(source.IdApi))
                 cible = _joueurs.FirstOrDefault(x => x.Reel && x.IdApi == source.IdApi);
+            // Repli sur le nom uniquement si les deux fiches n'ont pas d'identités externes différentes
+            // (deux homonymes identifiés ne sont jamais fusionnés).
             if (cible == null)
-                cible = _joueurs.FirstOrDefault(x => IdentiteJoueur.MemeNom(x.Nom, source.Nom));
+                cible = _joueurs.FirstOrDefault(x => IdentiteJoueur.MemeNom(x.Nom, source.Nom) &&
+                    (string.IsNullOrEmpty(x.IdExterne) || string.IsNullOrEmpty(source.IdExterne) || x.IdExterne == source.IdExterne) &&
+                    (string.IsNullOrEmpty(x.IdApi) || string.IsNullOrEmpty(source.IdApi) || x.IdApi == source.IdApi));
 
             if (cible == null) return null;
 
@@ -164,7 +207,8 @@ public class Depot : IDepot
         lock (_verrou)
         {
             Preparer(j);
-            if (_joueurs.Any(x => x.Id == j.Id)) j.Id = _idSuivant();
+            if (j.Id <= 0 || _joueurs.Any(x => x.Id == j.Id)) j.Id = _idSuivant();
+            else _prochainId = Math.Max(_prochainId, j.Id + 1);
             _joueurs.Add(j);
             Sauver();
             Audit("restauration", j.Id + " : " + j.Nom);
@@ -172,7 +216,11 @@ public class Depot : IDepot
         }
     }
 
-    private int _idSuivant() => _joueurs.Count == 0 ? 1 : _joueurs.Max(x => x.Id) + 1;
+    private int _idSuivant()
+    {
+        _prochainId = Math.Max(_prochainId, _joueurs.Count == 0 ? 1 : _joueurs.Max(x => x.Id) + 1);
+        return _prochainId++;
+    }
 
     public Joueur? Basculer(int id)
     {
@@ -225,7 +273,7 @@ public class Depot : IDepot
             var j = _joueurs.FirstOrDefault(x => x.Id == id);
             if (j == null) return null;
             int note = Math.Clamp(s.Note, 0, 100);
-            if (note == 0) note = Math.Min(99, 50 + (int)Math.Round(60.0 * (s.Buts + s.PassesDecisives) / Math.Max(s.Matchs, 1)));
+            if (note == 0) note = Math.Min(99, 50 + (int)Math.Round(60.0 * (s.Buts + s.PassesDecisives) / Math.Max(s.Matchs, 1), MidpointRounding.AwayFromZero));
             string club = string.IsNullOrWhiteSpace(s.Club) ? j.Club : s.Club.Trim();
             j.Carriere.Add(new Saison
             {
@@ -296,10 +344,47 @@ public class Depot : IDepot
         }
     }
 
+    public Joueur? Synchroniser(int id, SynchroReelle s)
+    {
+        lock (_verrou)
+        {
+            var j = _joueurs.FirstOrDefault(x => x.Id == id);
+            if (j == null) return null;
+            int formeAvant = j.Forme;
+            if (!string.IsNullOrWhiteSpace(s.Club)) j.Club = s.Club;
+            if (s.Age > 0) j.Age = s.Age;
+            if (!string.IsNullOrWhiteSpace(s.Poste)) j.Poste = s.Poste;
+            if (!string.IsNullOrWhiteSpace(s.Pays) && string.IsNullOrWhiteSpace(j.Pays)) j.Pays = s.Pays;
+            if (!string.IsNullOrWhiteSpace(s.Photo)) j.Photo = s.Photo;
+            j.Forme = s.Forme;
+            j.ValeurEur = s.ValeurEur;
+            j.SynchroLe = DateTime.Now.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
+            foreach (var saison in s.Saisons)
+            {
+                j.Carriere.RemoveAll(x => x.Periode == saison.Periode);
+                j.Carriere.Add(saison);
+            }
+            j.TrierCarriere();
+            if (formeAvant >= 0 && s.Forme >= 0 && Math.Abs(formeAvant - s.Forme) >= 10)
+                j.Commentaires.Add(new Commentaire
+                {
+                    Date = j.SynchroLe,
+                    Texte = $"Forme réelle : {formeAvant} → {s.Forme} ({(s.Forme > formeAvant ? "hausse" : "baisse")} détectée par l'Observatoire)."
+                });
+            Sauver();
+            Audit("synchro-monde", id + " : forme " + s.Forme);
+            return Cloner(j);
+        }
+    }
+
     public List<Alerte> Alertes()
     {
         lock (_verrou) return _joueurs.Where(j => j.Suivi).Select(j =>
         {
+            if (j.Forme >= 0 && j.Forme < 30)
+                return new Alerte("forme", j.Id, j.Nom, "Forme réelle faible (" + j.Forme + "/100) : peu de temps de jeu ou baisse récente.");
+            if (j.Forme >= 80)
+                return new Alerte("forme-haute", j.Id, j.Nom, "En grande forme (" + j.Forme + "/100) sur les derniers mois.");
             if (j.Niveau == "mediocre" && j.Delta < 0)
                 return new Alerte("regression", j.Id, j.Nom, "Régression de " + j.Delta + " sur la période récente.");
             if (j.Niveau == "bon" && j.Carriere.Count > 0 && j.Carriere[^1].Note >= Config.SeuilElite)

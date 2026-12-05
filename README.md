@@ -1,221 +1,166 @@
-# ScoutLink
+# ScoutLink 2.0
 
-ScoutLink est une application Windows de repérage et de suivi de jeunes joueurs de football.  
-Elle fonctionne comme une application desktop locale : une fenêtre WinForms héberge une interface WebView2, et la communication UI ↔ logique métier se fait par messages WebView2 (pas de serveur HTTP exposé).
+ScoutLink est une **application de bureau Windows 100 % C#** (.NET 10, WPF) pour suivre l'évolution des
+footballeurs professionnels réels du monde entier, repérer qui est en forme, observer des talents, et
+transformer les statistiques de fin de match d'EA SPORTS FC, eFootball… en profil de style de jeu.
 
-## Ce que le projet fait déjà
+L'interface est entièrement construite en C# (aucun HTML, CSS, JavaScript ni WebView) : fenêtre WPF native,
+pages générées par code, graphiques dessinés avec `OnRender`, thèmes définis par des jetons de couleur C#.
 
-### Application desktop
-- **Lancement en fenêtre unique** : un mutex `Local\ScoutLink_<version>` empêche plusieurs instances (`Program.cs`). Si l’application est déjà lancée, la fenêtre existante est ramenée au premier plan.
-- **Interface WebView2** : la fenêtre charge `wwwroot/index.html` via un hôte virtuel `scoutlink.local` mappé au dossier `wwwroot` (`Fenetre.cs`, `Config.cs`).
-- **Zone de notification** : fermer la fenêtre la masque dans le tray ; le menu propose *Afficher*, *À propos*, *Quitter*. Double-clic sur l’icône réaffiche l’application.
-- **Raccourcis clavier** : `Ctrl+N` (ajout), `Ctrl+T` (classement), `Ctrl+R` (joueurs réels), `Ctrl+Q` (quitter), `F5` (rechargement), `Ctrl+Shift+O` (capture OCR lorsque la fenêtre a le focus).
-- **Position mémorisée** : taille/position/état maximisé sauvegardés dans `%LOCALAPPDATA%\ScoutLink\fenetre.json`.
-- **Fallback WebView2** : si WebView2 ne démarre pas, l’application affiche un message et tente d’ouvrir l’URL dans le navigateur par défaut.
+---
 
-### Gestion des joueurs
-- **Fiches joueurs locales** avec nom, pays, âge, poste, club, notes (vitesse, technique, passes, placement), suivi, photo/identifiants externes, carrière et commentaires.
-- **Données de démonstration** : au premier lancement, un jeu de joueurs fictifs est créé (`Depot.DonneesDeDepart`).
-- **Calculs automatiques** :
-  - score = moyenne des 4 notes, ou dernière note de carrière si notes absentes ;
-  - progression calculée par régression linéaire sur les notes de saison ;
-  - niveau/texte : `bon`, `mediocre`, `inconnu`, avec seuil élite configurable.
-- **Suivi** : marquer/unmarquer un joueur comme suivi.
-- **Carrière** : ajout/suppression de saisons, tri par période, calcul automatique d’une note si `Note=0`.
-- **Notes de scout** : ajout de commentaires horodatés.
-- **Notes modifiables** : les 4 attributs peuvent être corrigés manuellement dans la fiche.
-- **Comparateur** : sélection jusqu’à 3 joueurs pour comparaison visuelle.
-- **Suppression avec restauration** : suppression via API + possibilité de restaurer un joueur (`/api/joueurs/restaurer`), utilisée par l’UI pour l’annulation.
+## 1. Observatoire mondial : les vrais joueurs, suivis réellement
 
-### Import de joueurs réels / APIs
-- **Recherche TheSportsDB** sans clé API (profil joueur, photo, poste, âge approximatif).
-- **Recherche API-Football** avec clé utilisateur, pour profils et import de saisons.
-- **Import des saisons** : récupère les saisons récentes, agrège stats par saison, calcule une note à partir du rating moyen pondéré par minutes ou d’une heuristique buts/passes.
-- **Cache disque** des réponses API dans `%LOCALAPPDATA%\ScoutLink\cache` avec durée configurable (`DureeCacheHeures`, 24 h par défaut).
-- **Quota journalier** API-Football suivi localement (`quota.json`, 100/jour par défaut).
-- **Gestion de clé API** : clé stockée chiffrée DPAPI utilisateur (`cle-api.txt`, préfixe `PROTECTED:`), migration automatique depuis un ancien fichier en clair. Variable d’environnement `APIFOOTBALL_KEY` prioritaire.
+### Source de données
+- **[transfermarkt-datasets](https://github.com/dcaribou/transfermarkt-datasets)** (David Cariboo, licence **CC0**) :
+  ~50 000 joueurs professionnels, ~1,9 million de feuilles de match (minutes, buts, passes décisives, cartons),
+  ~650 000 valeurs marchandes historiques, ~30 championnats nationaux majeurs + coupes européennes et sélections.
+- Téléchargement direct depuis le miroir public du projet (`MondeUrlBase`), avec **requêtes conditionnelles
+  ETag / Last-Modified** : rien n'est retéléchargé si les données n'ont pas changé.
+- Alternative hors ligne : *Importer un dossier* accepte les mêmes fichiers (`.csv` ou `.csv.gz`, ex. export Kaggle).
+- **Couverture honnête** : ce sont les joueurs des premières divisions majeures et compétitions internationales,
+  pas « tous les licenciés FIFA » (aucune base ouverte ne couvre les divisions amateurs ; la FIFA ne publie pas
+  son registre). L'interface l'indique explicitement.
 
-### Commandes vocales locales
-- **100 % local** : `CommandeVocale` utilise `System.Speech.Recognition` (moteur Windows). Aucune requête réseau, aucun modèle entraîné sur des données inventées.
-- **Matching déterministe** : `MoteurCommandesVocales` normalise (accents, casse, ponctuation), gère des synonymes, des commandes à paramètre (`rechercher joueur Mbappé`, `comparer Mbappé et Haaland`) et une distance de Levenshtein pour tolérer les petites erreurs.
-- **Repli intelligent** : quand la phrase n’est pas reconnue, l’application propose « Vouliez-vous dire… ? » au lieu d’échouer silencieusement.
-- **Grammaire + dictée** : une grammaire ferme couvre la navigation/les actions, une dictée de secours aide sur les noms propres.
-- **UI** : bouton 🎤 (`/api/voix`), modale d’aide des phrases, retour d’état (écoute, dernier texte, erreur). Les événements arrivent par le canal `voix` du pont WebView2.
-- **Prérequis** : au moins un moteur de reconnaissance vocale installé dans Windows (Paramètres → Heure et langue → Langue).
+### Stockage local
+- Base **SQLite** `%LOCALAPPDATA%\ScoutLink\monde\monde.db`, construite dans un fichier temporaire puis
+  **échangée atomiquement** (la précédente est conservée en `.bak`). Tout fonctionne ensuite hors ligne.
+- Requêtes 100 % paramétrées (testées contre l'injection SQL), index sur les colonnes de tri et de filtre.
+- Import complet (~57 Mo compressés) : environ une minute.
 
-### Sources web multiples
-- **Orchestration** (`SourcesWeb`) : lance une ou toutes les sources actives, applique un délai maximal par connecteur, agrège les compteurs et n’interrompt pas les autres sources en cas d’échec.
-- **Connecteurs** :
-  - `SourceTheSportsDb` — profils, photos, postes, âge ;
-  - `SourceWikipedia` — liste Golden Boy par année (analyse HTML via AngleSharp) ;
-  - `SourceWikidata` — requêtes SPARQL (joueurs, clubs, dates de naissance, photos) ;
-  - `SourceFootballData` — effectifs et profils via Football-Data.org ;
-  - `ApiFootball` (existant) — recherche et import de saisons.
-- **Identité et fusion** (`IdentiteJoueur`) : comparaison insensible aux accents/casse/ponctuation ; `Depot.Fusionner` complète les champs manquants **sans écraser** les notes, saisons, commentaires, suivi et identifiants déjà saisis.
-- **Traçabilité** : commentaire de provenance unique par jour et par source ; audit `fusion-web`.
-- **API** : `POST /api/web/mettreajour`, `GET /api/web/sources`, `GET /api/web/statut` (dernier résultat, durée, erreurs par source).
-- **Configuration** : activation par source, `CleFootballData`, `FootballDataCompetition`, `FootballDataSaison`, cache et timeout.
+### Indice de forme ScoutLink (0-100)
+Calculé pour chaque joueur à partir de ses matchs des 12 derniers mois **des données** (date de référence =
+dernier match présent dans le jeu de données, pas la date du jour) :
 
-### Style de jeu FIFA / EA FC (OCR local)
-- **Capture d’écran + OCR pré-entraîné** : `OcrEcran` capture l’écran principal après un délai configurable, puis utilise `Windows.Media.Ocr` (moteur et langues fournis par Windows). ScoutLink n’entraîne aucun modèle et ne fabrique aucun jeu de données.
-- **Analyse déterministe** : `ParseurStatsFifa` lit les libellés FR/EN (possession, tirs, passes, duels, xG, fautes…) et les colonnes gauche/droite, puis calcule 7 indicateurs 0–100 (construction, pression, possession, transition, finition, créativité, discipline), un score global et un résumé.
-- **Fiche d’évaluation** : saisie manuelle possible, sessions horodatées, boutons Exporter/Importer JSON dans l’onglet, profils de référence (`tiki-taka`, `contre-attaque`, `pressing-haut`, etc.).
-- **Persistance** : les sessions sont enregistrées dans `%LOCALAPPDATA%\ScoutLink\style-jeu.json` (écriture atomique + `.bak`).
-- **API** : `GET/POST /api/style-jeu`, `DELETE /api/style-jeu/{id}`, `GET /api/style-jeu/ocr` (disponibilité/langues), `POST /api/style-jeu/ocr`.
-- **Limites assumées** : pas de lecture mémoire du jeu, pas d’injection de code, pas de contournement d’anti-triche. L’OCR dépend de la qualité de l’écran et du pack de langue installé. L’analyse vidéo reste simulée et indépendante de ce volet.
+| Composante | Poids | Calcul |
+|---|---|---|
+| Temps de jeu | 35 % | minutes pondérées par récence (demi-vie 45 jours) / un match complet par semaine |
+| Production décisive | 35 % | (buts + passes décisives) / 90 min, lissage bayésien (+270 min), coefficient de compétition (C1 ×1,1 … championnats mineurs ×0,65), normalisé par poste |
+| Dynamique de valeur | 20 % | log₂ du rapport valeur actuelle / valeur il y a 12 mois (×4 → 100, ÷4 → 0) |
+| Discipline | 10 % | cartons pondérés (rouge = 3 jaunes) par 90 min |
 
-### Analyse vidéo
-- **Analyse simulée** : `AnalyseurVideo` génère des notes déterministes à partir du nom/pays/fichier/taille. L’UI et l’API exposent explicitement `simulation = true`.
+Gardiens : temps de jeu 60 %, valeur 30 %, discipline 10 %. Sans minute récente, l'indice est plafonné à 25.
+Chaque joueur reçoit aussi un **rang centile** parmi les joueurs ayant joué récemment. La fiche explique
+chaque composante avec des jauges.
 
-### Persistance, export et sécurité des données
-- **Stockage local** dans `%LOCALAPPDATA%\ScoutLink\`.
-- **Format versionné** : `joueurs.json` avec `schemaVersion` (actuel : 2), compatibilité de lecture avec l’ancien format liste.
-- **Écritures atomiques** : écriture `.tmp`, sauvegarde `.bak`, puis remplacement.
-- **Récupération sur corruption** : si le JSON est illisible, copie `.corrompu-<timestamp>` conservée et message d’erreur exposé à l’UI.
-- **Audit** : actions métier journalisées dans `audit.jsonl`.
-- **Journal technique** : `logs\scoutlink.log`.
-- **Export/import** : export JSON complet, export CSV côté UI, import d’une sauvegarde JSON.
-- **Validation** : DataAnnotations sur les entrées API (`NouveauJoueur`, `NouvelleSaison`, notes, commentaires, etc.).
+### Pages
+- **Tableau de bord** : chiffres clés, alertes de vos joueurs suivis, palmarès (grande forme, pépites U21,
+  valeurs en hausse, plus décisifs sur 6 mois).
+- **Classement mondial** : recherche par nom, filtres nationalité / compétition / poste / âge / temps de jeu,
+  7 tris, pagination côté base, colonnes triables.
+- **Fiche joueur réel** : profil, sélections, contrat, indice de forme expliqué, courbe de valeur marchande,
+  saisons (graphique + tableau), derniers matchs, bouton **Suivre**.
 
-### Interface utilisateur
-- **Pages** : Talents, Carrière, Ajouter un joueur, Joueurs réels, Comparer, Style de jeu.
-- **Tableaux de bord** : KPI, filtres, tri, recherche, liste de joueurs.
-- **Visualisations SVG** : anneau score, sparkline, courbe d’évolution/projection, barres buts/passes, radar des attributs.
-- **Thèmes** : Stade, Blanc, Nuit.
-- **Langue** : FR/EN côté UI.
-- **Aide / À propos** : modales intégrées, informations de version/système/données.
-- **Accessibilité/UX** : labels ARIA sur certains contrôles, focus visible, toasts, squelette de chargement, impression/PDF via styles print.
-- **Mise à jour optionnelle** : si `UrlMiseAJour` est renseigné, appel d’un JSON distant `{"version":"...","url":"..."}` et notification si version plus récente.
+### Suivi réel
+*Suivre* crée une fiche locale liée (`IdExterne = tm:<id>`). À chaque actualisation des données, toutes les fiches
+suivies sont **synchronisées** : club, âge, poste, photo, forme, valeur et saisons (note de saison calculée à partir
+des faits). Une variation de forme de 10 points ou plus ajoute un commentaire daté ; une forme < 30 ou ≥ 80
+déclenche une alerte sur le tableau de bord.
 
-### Tests et publication
-- **Tests xUnit** : 80 tests couvrant le domaine, la voix (`MoteurCommandesVocales`), les sources web (identité, fusion non destructive, agrégation, erreurs), l’OCR (`ParseurStatsFifa`, disponibilité du moteur), la persistance/export/import des fiches de style, la liaison à un joueur, la synthèse multi-matchs, les profils, la configuration et le routeur (`IntegrationTests.cs`).
-- **Script de publication** : `publish.ps1` publie en single-file win-x64, tente self-contained puis replie en framework-dependent ; crée un raccourci Bureau en best effort.
+---
+
+## 2. Mode jeu (PC, consoles, mobile)
+
+| Plateforme | Comment |
+|---|---|
+| **PC** | ScoutLink détecte le jeu (`FC26`, `FC25`, `eFootball`, `fm`, `UFL`… configurable) par **nom de processus** toutes les 3 s. À la fin du match, **Ctrl+Maj+S** (raccourci global) capture la fenêtre du jeu, lance l'OCR et enregistre la session si la confiance dépasse le seuil réglé. |
+| **Consoles** (PS5, Xbox, Switch) | Capture de l'écran de stats via le partage de la console, Remote Play, une carte d'acquisition, ou une **photo de la TV**, puis *Importer une image*. |
+| **Mobile** | Capture d'écran du jeu mobile transférée sur le PC, puis *Importer une image*. |
+
+- **Aucune interaction avec le jeu** : pas de lecture mémoire, pas d'injection, pas de hook DirectX — compatible
+  avec les anti-triche (EA Javelin…). La fenêtre est capturée comme le ferait l'outil Capture d'écran Windows.
+- Capture : `PrintWindow(PW_RENDERFULLCONTENT)` puis repli sur la zone d'écran ; une capture noire (plein écran
+  exclusif) est détectée et l'utilisateur est invité à passer en *fenêtré sans bordure*.
+- Zone de capture définissable à la souris (conversion DPI), délai réglable, côté de son équipe (gauche/droite).
+- **OCR Windows local** (`Windows.Media.Ocr`) + `ParseurStatsFifa` déterministe → 7 indicateurs (construction,
+  pression, possession, transition, finition, créativité, discipline), résumé, forces/faiblesses.
+- Captures à valider, sessions associables à un joueur, historique exportable/importable.
+- Icône dans la zone de notification avec *Capturer les stats du jeu*, notification à chaque capture.
+
+---
+
+## 3. Mes joueurs (talents et joueurs suivis)
+- Liste filtrable (tous / suivis / réels / talents), tri par score, forme réelle, progression, valeur.
+- Fiche : notes d'observation (radar éditable), score, courbe d'évolution avec **projection**, buts/passes par
+  saison, saisons éditables, commentaires, style de jeu agrégé, import API-Football, synchronisation réelle,
+  suppression **annulable**.
+- **Comparer** jusqu'à 3 joueurs (radars superposés + tableau, meilleur critère mis en évidence).
+- **Recherche en ligne** : Observatoire local d'abord, puis TheSportsDB (gratuit) ou API-Football (clé facultative,
+  chiffrée DPAPI) ; ajout et suivi en un clic.
+- Sources web d'enrichissement : Wikipedia, **Wikidata** (jeunes joueurs reliés à l'Observatoire par leur
+  identifiant Transfermarkt P2446), TheSportsDB, Football-Data.org (clé chiffrée DPAPI).
+- Export **CSV pour Excel** (protégé contre l'injection de formules), sauvegarde/restauration JSON validée.
+
+---
+
+## 4. Expérience utilisateur
+- Thèmes **Stade** (sombre) et **Clair**, barre de titre Windows assortie, contrastes vérifiés.
+- **Palette de commandes Ctrl+K** : pages, actions, vos joueurs et les 50 000 joueurs réels.
+- Raccourcis : Ctrl+1…7 (pages), Ctrl+N (nouveau joueur), Alt+← (retour), F5 (recharger), Ctrl+Q (quitter),
+  Ctrl+Maj+S (capture en jeu, global).
+- Dialogues intégrés (Échap, focus piégé), notifications non bloquantes annoncées aux lecteurs d'écran,
+  boutons anti double-clic, états vides avec action, animations désactivées si Windows le demande.
+- Commande vocale locale (`System.Speech`) pour naviguer et lancer les actions.
+- Instance unique ; fermer la fenêtre la réduit dans la zone de notification ; position mémorisée.
+
+---
 
 ## Structure du projet
 
-| Fichier / dossier | Rôle |
+| Dossier / fichier | Rôle |
 |---|---|
-| `Program.cs` | Point d’entrée WinForms, instance unique, démarrage de la fenêtre. |
-| `Fenetre.cs` | Fenêtre WebView2, tray, raccourcis, pont JS↔C#, persistance position. |
-| `Serveur.cs` | Routeur API interne (`/api/...`), validation, sérialisation, gestion erreurs. |
-| `Modeles.cs` | Modèles domaine et DTO d’entrée, calcul score/niveau/progression. |
-| `IDepot.cs` / `Depot.cs` | Contrat et stockage JSON local, audit, import/export, CRUD, alertes. |
-| `ApiSources.cs` | Intégrations TheSportsDB et API-Football, normalisation, mapping saisons. |
-| `ISourceDonneesWeb.cs` / `SourcesWeb.cs` | Contrat des connecteurs web et orchestration (filtrage, délais, agrégation, statuts). |
-| `SourceTheSportsDb.cs` / `SourceWikipedia.cs` / `SourceWikidata.cs` / `SourceFootballData.cs` | Connecteurs de données web (API + scraping). |
-| `IdentiteJoueur.cs` | Normalisation d’identité et fusion non destructive des fiches. |
-| `CommandeVocale.cs` / `MoteurCommandesVocales.cs` | Moteur vocal Windows local et matching déterministe des commandes. |
-| `OcrEcran.cs` / `ParseurStatsFifa.cs` | Capture d’écran, OCR Windows pré-entraîné et analyse des stats FIFA/EA FC. |
-| `StyleJeuEvaluator.cs` / `StyleJeuService.cs` | Calcul des indicateurs/style et persistance des fiches d’évaluation. |
-| `CacheApi.cs` | Cache disque des réponses API + quota journalier. |
-| `Secrets.cs` | Stockage chiffré DPAPI de la clé API-Football. |
-| `AnalyseurVideo.cs` | Analyse vidéo simulée/déterministe. |
-| `Config.cs` | Lecture de `appsettings.json` avec valeurs par défaut. |
-| `Emplacements.cs` | Dossiers `%LOCALAPPDATA%\ScoutLink`, migration anciens fichiers, écriture atomique. |
-| `Journal.cs` | Journal technique fichier. |
-| `wwwroot/` | UI statique : `index.html`, `app.js`, `style.css`. |
-| `ScoutLink.Tests/` | Tests unitaires et intégration routeur. |
-| `publish.ps1` | Script de publication Windows. |
-| `appsettings.json` | Configuration applicative. |
+| `Program.cs` | Point d'entrée WPF, instance unique, thème, gestion globale des erreurs. |
+| `Ui/FenetrePrincipale.cs` | Fenêtre : navigation, barre latérale, raccourcis, zone de notification, raccourci global, voix. |
+| `Ui/Pages/` | Pages construites en C# : `PagesMonde.cs`, `PagesJoueurs.cs`, `PageJeu.cs`, `PagesOutils.cs`. |
+| `Ui/Ui.cs`, `Ui/Tableau.cs`, `Ui/Graphiques.cs`, `Ui/Infra.cs`, `Ui/Palette.cs` | Fabrique de contrôles, tableau dense, graphiques (anneau, courbe, barres, radar, sparkline, jauge), dialogues, notifications, palette Ctrl+K. |
+| `Ui/Theme.cs` + `Ui/Theme.xaml` | Palettes (jetons C#) et styles des contrôles. |
+| `Monde/` | Observatoire : `LecteurCsv`, `ImportMonde`, `BaseMonde` (SQLite), `IndiceForme`, `ServiceMonde`. |
+| `Jeu/` | Mode jeu : `SurveillanceJeux`, `CaptureFenetre`, `RaccourciGlobal`, `ServiceJeu`. |
+| `Depot.cs` / `IDepot.cs` / `Modeles.cs` | Fiches locales : JSON versionné, écriture atomique, audit, alertes, synchronisation. |
+| `Serveur.cs` | API JSON interne (`/api/...`) conservée pour les tests et un futur compagnon mobile. |
+| `ApiSources.cs`, `Source*.cs`, `SourcesWeb.cs` | Connecteurs web. |
+| `OcrEcran.cs`, `ParseurStatsFifa.cs`, `StyleJeu*.cs` | OCR et style de jeu. |
+| `ScoutLink.Tests/` | 119 tests xUnit. |
+| `docs/` | Recherches (sources de données, intégration jeu, UX, qualité) et feuille de route. |
 
-## Configuration (`appsettings.json`)
-
-```json
-{
-  "Version": "1.2.0",
-  "HoteVirtuel": "scoutlink.local",
-  "SeuilBonneProgression": 3,
-  "SeuilElite": 90,
-  "DureeCacheHeures": 24,
-  "QuotaJournalier": 100,
-  "CleTheSportsDb": "123",
-  "UrlMiseAJour": "",
-  "TimeoutWebSecondes": 15,
-  "NbTentativesWeb": 3,
-  "SourceWikipediaActive": true,
-  "SourceTheSportsDbActive": true,
-  "SourceWikidataActive": true,
-  "SourceFootballDataActive": false,
-  "CleFootballData": "",
-  "FootballDataCompetition": "PL",
-  "FootballDataSaison": 2026,
-  "OcrDelaiSecondes": 5,
-  "OcrLangue": "fr-FR"
-}
-```
-
-## Données utilisateur
-
-Par défaut dans `%LOCALAPPDATA%\ScoutLink\` :
+## Données utilisateur (`%LOCALAPPDATA%\ScoutLink\`)
 
 ```text
-joueurs.json          # données versionnées
-joueurs.json.bak      # sauvegarde automatique
-style-jeu.json        # fiches d'évaluation de style de jeu
-style-jeu.json.bak    # sauvegarde automatique
-cle-api.txt           # clé API chiffrée DPAPI
-audit.jsonl           # audit des modifications
-fenetre.json          # position/taille fenêtre
-quota.json            # quota API journalier
-logs\scoutlink.log    # journal technique
-cache\                # cache réponses API
+joueurs.json(.bak)      fiches locales (schéma versionné, identifiants jamais réutilisés)
+style-jeu.json(.bak)    sessions de style de jeu
+monde\monde.db(.bak)    Observatoire mondial (SQLite)
+monde\sources\          fichiers téléchargés + métadonnées ETag
+config.json             réglages modifiés dans l'application (clé Football-Data chiffrée DPAPI)
+cle-api.txt             clé API-Football chiffrée DPAPI
+interface.json          thème · fenetre.json : position de la fenêtre
+audit.jsonl             audit des modifications · logs\ : journal technique · cache\ : cache API
 ```
+
+La variable d'environnement `SCOUTLINK_DONNEES` (chemin absolu) remplace ce dossier ; les tests l'utilisent pour ne
+jamais toucher aux données réelles.
 
 ## Lancer, tester, publier
 
-### Prérequis
-- Windows 10 version 1809 ou plus récente (cible `net10.0-windows10.0.17763.0`).
-- SDK .NET 10 pour compiler/tester.
-- Runtime WebView2 Microsoft Edge recommandé. L’application prévoit un fallback navigateur si WebView2 est indisponible.
-- **Voix** : une langue de reconnaissance vocale installée dans Windows.
-- **OCR FIFA/EA FC** : un pack de langue OCR installé dans Windows (ex. `fr-FR`, `en-US`). L’onglet Style de jeu indique la disponibilité réelle et les langues détectées.
-
-### Exécution en développement
+Prérequis : Windows 10 1809+ ; SDK .NET 10 pour compiler. Facultatif : un pack de langue OCR et une langue de
+reconnaissance vocale Windows.
 
 ```powershell
 dotnet run --project ScoutLink.csproj
 ```
 
-### Build
-
-```powershell
-dotnet build ScoutLink.csproj
-```
-
-### Tests
-
 ```powershell
 dotnet test ScoutLink.Tests\ScoutLink.Tests.csproj
 ```
-
-### Publication
 
 ```powershell
 .\publish.ps1
 ```
 
-Le script génère `publish\ScoutLink\ScoutLink.exe` et tente de créer un raccourci Bureau.
+`publish.ps1` produit `publish\ScoutLink\ScoutLink.exe` (fichier unique ; self-contained si possible).
 
-## Ce qui pourrait être amélioré
+## Attributions
+Données joueurs : transfermarkt-datasets (CC0), issues de Transfermarkt. Wikipedia / Wikidata, TheSportsDB,
+API-Football, Football-Data.org selon leurs conditions. EA SPORTS FC, eFootball, Football Manager et UFL sont des
+marques de leurs propriétaires ; ScoutLink n'est affilié à aucun d'eux.
 
-- **Architecture front/back** : `wwwroot/app.js` concentre beaucoup de responsabilités (état, rendu, routing, appels API, export, comparateur, formulaires, OCR). Un découpage en modules/composants faciliterait la maintenance.
-- **API interne typée** : le contrat JS↔C# repose sur des chaînes de routes et JSON ad hoc. Un schéma partagé (OpenAPI-like interne, DTO TS/C# générés, ou constantes centralisées) réduirait les régressions.
-- **Tests des connecteurs** : l’agrégation, la fusion et le parseur OCR sont couverts ; ajouter des tests HTTP mockés pour le parsing réel de TheSportsDB, Wikipedia, Wikidata et Football-Data.org.
-- **Sélection de fenêtre OCR** : la zone rectangulaire mémorisée est disponible ; proposer directement la fenêtre du jeu (plutôt qu’une zone de l’écran principal) simplifierait encore la capture.
-- **Liaison de style** : l’autocomplétion et le champ `JoueurId` sont en place ; une détection automatique par similarité de nom (au-delà de l’égalité normalisée) réduirait les fiches non liées.
-- **Voix** : ajouter une confirmation orale des actions destructrices, un réglage de seuil de confiance et la sélection manuelle du moteur audio.
-- **Accessibilité et i18n** : certaines chaînes restent en français dans la logique/UI, l’i18n est partielle, et quelques icônes/boutons pourraient avoir des libellés plus explicites.
-- **Observabilité** : le journal technique est simple. Ajouter niveaux, rotation de logs et corrélation par action API aiderait au diagnostic.
-- **Configuration** : les sources, la clé Football-Data, le timeout web et les réglages OCR sont modifiables dans l’interface ; exposer aussi les seuils, le cache, le quota et les tentatives, puis valider `appsettings.json`.
-- **Sécurité/résilience** : valider davantage les URLs de photos/distantes côté affichage, limiter la taille des corps importés et prévoir une migration de schéma explicite.
-- **Packaging** : ajouter versioning produit/assemblage, CI, signature de l’exe et nettoyage des artefacts `bin/obj/publish` du dossier source.
-- **Analyse vidéo** : toujours simulée. Si le produit vise une vraie analyse, il faudra un pipeline média clair, des dépendances explicites et une communication honnête sur les limites.
-
-## Bugs / points d’attention identifiés
-
-- **État global du routeur dans les tests** : `Serveur.DefinirDepot` et `StyleJeuService.ConfigurerStockage` remplacent des états statiques globaux. Les tests sont isolés par classe, mais ce modèle resterait fragile si l’exécution devenait réellement parallèle.
-- **OCR dépendant de l’environnement** : sans pack de langue OCR, l’onglet Style de jeu est indisponible (message explicite). La capture lit l’écran principal après un délai : toute fenêtre au premier plan à cet instant peut être lue.
-- **Voix dépendante de l’environnement** : sans moteur de reconnaissance vocale Windows, le bouton 🎤 renvoie une erreur claire ; les noms propres restent la partie la plus fragile.
-- **Fiches de style non liées automatiquement** : une évaluation manuelle crée une fiche par nom saisi ; le lien avec un joueur existant n’est fait que si le nom correspond exactement (insensible à la casse).
-- **Artefacts de build présents dans le dossier** : `.gitignore` a été ajouté, mais `bin/`, `obj/` et `publish/` peuvent encore contenir des sorties générées localement.
-- **Dépendance Windows** : WebView2, DPAPI, `System.Speech` et `Windows.Media.Ocr` rendent l’application volontairement Windows-only. C’est une contrainte à documenter pour toute évolution multiplateforme.
+Voir [docs/RECHERCHES.md](docs/RECHERCHES.md) pour les choix techniques détaillés et la feuille de route.

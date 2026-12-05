@@ -1,0 +1,320 @@
+﻿using System.Globalization;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Shapes;
+
+namespace ScoutLink.Ui.Pages;
+
+/// <summary>
+/// Mode jeu : détection du jeu en cours, capture de l'écran de statistiques (PC : raccourci global ;
+/// consoles et mobile : import d'une capture ou d'une photo), validation et historique des sessions de style.
+/// </summary>
+public sealed class PageJeu : PageBase
+{
+    private readonly bool _captureImmediate;
+    public PageJeu(bool captureImmediate = false) { _captureImmediate = captureImmediate; }
+    public override string Titre => "Mode jeu & style";
+    public override string SousTitre => "EA SPORTS FC, eFootball, UFL… : vos stats de fin de match transformées en profil de style";
+    public override string Cle => "jeu";
+
+    private static string _cote = "gauche";
+    private readonly StackPanel _captures = new();
+    private readonly StackPanel _etat = new();
+
+    private static readonly string[] TagsOcr = { "ocr" }, TagsManuel = { "manuel" };
+    private static readonly string[] Axes = { "Construction", "Pression", "Possession", "Transition", "Finition", "Créativité", "Discipline" };
+
+    public override Task ChargerAsync()
+    {
+        var aide = U.Carte(U.Pile(10,
+            U.Section("Comment ça marche"),
+            U.Grille("*,*,*", 16,
+                Etape("1", "Jouez", "ScoutLink détecte automatiquement le jeu (FC 26, FC 25, eFootball, UFL, Football Manager…). Rien n'est injecté dans le jeu : aucune lecture mémoire, compatible anti-triche."),
+                Etape("2", "Capturez l'écran de stats", $"Sur PC : {ServiceJeu.Raccourci} à la fin du match (jeu en fenêtré sans bordure). Console/mobile : importez une capture ou une photo de la TV."),
+                Etape("3", "Validez", "L'OCR local lit possession, tirs, passes, tacles… et calcule 7 indicateurs de style. Associez la session à un joueur pour suivre son profil."))));
+
+        var cote = U.Segments(
+            U.Segment("Mon équipe à gauche", "cote", _cote == "gauche", () => _cote = "gauche"),
+            U.Segment("Mon équipe à droite", "cote", _cote == "droite", () => _cote = "droite"));
+        var zone = OcrEcran.ZoneConfiguree();
+        var capture = U.Carte(U.Pile(12,
+            U.Section("Capturer maintenant"),
+            cote,
+            U.Flux(10,
+                U.BoutonAsync($"Capturer l'écran ({Config.OcrDelaiSecondes} s)", CapturerEcran, "BoutonPrimaire", Ic.Camera)
+                    .Bulle("ScoutLink se réduit, attend le délai pour que vous affichiez l'écran de stats, puis capture."),
+                U.BoutonAsync("Importer une image (console, mobile)", ImporterImage, "", Ic.Image),
+                U.Bouton(zone == null ? "Définir une zone" : "Modifier la zone", ChoisirZone, "", Ic.Zone).Bulle("Restreindre la capture au tableau de statistiques améliore la lecture"),
+                zone != null ? U.Bouton("Plein écran", () => { Config.Enregistrer(new ParametresEntree(OcrZoneX: 0, OcrZoneY: 0, OcrZoneLargeur: 0, OcrZoneHauteur: 0)); Shell.Recharger(); }, "BoutonFantome") : null),
+            U.Sous(zone is System.Drawing.Rectangle z ? $"Zone de capture : {z.Width}×{z.Height} px à ({z.X}, {z.Y})." : "Zone : écran principal entier."),
+            OcrEcran.Disponible ? null : U.T("OCR Windows indisponible : installez un module de langue (Paramètres Windows › Langue) pour lire les captures.", Theme.TailleSm, null, "Danger")));
+
+        Actualiser();
+        var sessions = Sessions();
+        Contenu(U.Pile(18, aide, U.Grille("*,*", 18, _etat, capture), _captures, Manuelle(), sessions));
+        if (_captureImmediate) _ = Dispatcher.BeginInvoke(async () => { try { await CapturerEcran(); } catch (Exception ex) { Notif.Erreur(ex.Message); } });
+        return Task.CompletedTask;
+    }
+
+    private static Grid Etape(string n, string titre, string texte) => U.Grille("Auto,*", 12,
+        U.Nombre(n, Theme.Taille2Xl, "Accent"), U.Pile(4, U.T(titre, Theme.TailleMd, FontWeights.SemiBold), U.T(texte, Theme.TailleSm, null, "Texte2")));
+
+    /// <summary>Rafraîchit l'état du jeu et la liste des captures (appelé par la fenêtre à chaque capture).</summary>
+    public void Actualiser()
+    {
+        var jeu = ServiceJeu.Surveillance?.Actuel;
+        _etat.Children.Clear();
+        _etat.Children.Add(U.Carte(U.Pile(12,
+            U.Section("Session de jeu"),
+            U.Ligne(12, U.Icone(Ic.Manette, 26, jeu != null ? "Accent" : "Texte2"),
+                U.Pile(2, U.T(jeu != null ? jeu.Nom + " en cours" : "Aucun jeu détecté", Theme.TailleLg, FontWeights.SemiBold),
+                    U.Sous(jeu != null ? $"Depuis {jeu.Depuis:HH:mm} · {jeu.Exe}.exe" : Config.JeuSurveillanceActive ? "Surveillance active : lancez votre jeu." : "Surveillance désactivée."))),
+            U.Pastille(ServiceJeu.RaccourciActif ? $"Raccourci global {ServiceJeu.Raccourci} actif" : $"Raccourci {ServiceJeu.Raccourci} indisponible (utilisé par une autre application)",
+                ServiceJeu.RaccourciActif ? "Accent" : "Attention", Ic.Clavier),
+            U.Interrupteur("Détecter automatiquement les jeux", Config.JeuSurveillanceActive, v => { Config.Enregistrer(new ParametresEntree(JeuSurveillanceActive: v)); Shell.AppliquerSurveillance(); }),
+            U.Interrupteur($"Enregistrer automatiquement si confiance ≥ {Config.JeuConfianceMin} %", Config.JeuEnregistrementAuto, v => Config.Enregistrer(new ParametresEntree(JeuEnregistrementAuto: v))))));
+
+        _captures.Children.Clear();
+        var liste = ServiceJeu.Captures();
+        if (liste.Count == 0) return;
+        var p = new StackPanel();
+        foreach (var c in liste.Take(10)) p.Children.Add(CarteCapture(c).Marge(0, 0, 0, 12));
+        _captures.Children.Add(U.Pile(10, U.Section("Captures de cette session"), p));
+    }
+
+    private Border CarteCapture(CaptureJeu c)
+    {
+        var entete = U.Grille("*,Auto", 0,
+            U.Pile(2, U.T($"{c.Jeu} · {c.Date[^8..^3]}", Theme.TailleMd, FontWeights.SemiBold), U.Sous(c.Origine == "raccourci" ? "Capture pendant le jeu" : c.Origine == "image" ? "Image importée" : "Capture d'écran")),
+            U.Ligne(8,
+                c.Erreur != null ? U.Pastille("Échec", "Danger", Ic.Alerte) : U.Pastille($"Confiance {c.Confiance} %", c.Confiance >= 70 ? "Accent" : c.Confiance >= 40 ? "Attention" : "Danger"),
+                c.Enregistree ? U.Pastille("Enregistrée", "Accent", Ic.Valider) : null,
+                U.BoutonIcone(Ic.Supprimer, "Retirer cette capture", () => { ServiceJeu.Supprimer(c.Id); Actualiser(); })).Col(1));
+        if (c.Erreur != null || c.Analyse == null)
+            return U.Carte(U.Pile(8, entete, U.T(c.Erreur ?? "Lecture impossible.", Theme.TailleSm, null, "Danger")), 16);
+
+        var a = c.Analyse;
+        var stats = U.Flux(6, a.Stats.Take(14).Select(kv => (UIElement)U.Pastille($"{kv.Key} {kv.Value.ToString("0.#", CultureInfo.GetCultureInfo("fr-FR"))}", "Info")).ToArray());
+        var avert = a.Avertissements.Count > 0 ? U.T("⚠ " + string.Join(" · ", a.Avertissements), Theme.TailleSm, null, "Attention") : null;
+        var corps = U.Grille("Auto,*", 18,
+            new Radar(Axes, new (string, IReadOnlyList<double>)[] { ("Accent", PageFicheJoueur.ValeursStyle(a.Indicateurs)) }, 210),
+            U.Pile(10, U.T(StyleJeuEvaluator.Resume(a.Indicateurs), Theme.TailleMd), stats, avert,
+                c.Enregistree ? null : U.Bouton("Valider et enregistrer…", () => Enregistrer(a.Indicateurs, c.Jeu, c.Origine == "raccourci" ? "PC" : "Console/Mobile", a.Confiance, c.Id), "BoutonPrimaire", Ic.Valider).Gauche()));
+        return U.Carte(U.Pile(12, entete, corps), 16);
+    }
+
+    /// <summary>Dialogue d'enregistrement : joueur associé, jeu, plateforme, indicateurs modifiables.</summary>
+    private static void Enregistrer(StyleJeu s, string jeu, string plateforme, int? confiance, int? captureId)
+    {
+        var joueurs = Shell.Depot.Tous().OrderBy(j => j.Nom, StringComparer.CurrentCultureIgnoreCase).ToList();
+        var options = new List<U.Choix> { new("0", "Mes matchs (aucun joueur)") };
+        options.AddRange(joueurs.Select(j => new U.Choix(j.Id.ToString(CultureInfo.InvariantCulture), j.Nom)));
+        var joueur = U.Liste(options, "0", null, double.NaN);
+        var champJeu = U.Champ("Jeu", jeu.Length > 20 ? jeu[..20] : jeu);
+        var champPf = U.Champ("Plateforme", plateforme);
+        int[] v = { s.Construction, s.Pression, s.Possession, s.Transition, s.Finition, s.Creativite, s.Discipline };
+        var champs = v.Select(x => U.ChampNombre(x, 0, 100, double.NaN)).ToArray();
+        var commentaire = U.Champ("Commentaire (facultatif)");
+        var erreur = U.T("", Theme.TailleSm, null, "Danger");
+        var grille = new UniformGridLite(4, Axes.Select((ax, i) => (UIElement)U.Etiquette(ax, champs[i])).ToArray());
+        var corps = U.Pile(12, U.Etiquette("Joueur", joueur), U.Grille("*,*", 12, U.Etiquette("Jeu", champJeu), U.Etiquette("Plateforme", champPf)), grille, U.Etiquette("Commentaire", commentaire), erreur);
+        Dialogue.Ouvrir("Enregistrer la session de style", corps, new (string, string, Func<bool>)[]
+        {
+            ("Enregistrer", "BoutonPrimaire", () =>
+            {
+                int id = U.Entier(joueur.Valeur());
+                string nom = id == 0 ? "Mes matchs" : joueurs.First(j => j.Id == id).Nom;
+                int[] n = champs.Select(c => Math.Clamp(U.Entier(c.Text), 0, 100)).ToArray();
+                var e = new NouvelleEvaluation(nom, champJeu.Text.Trim(), champPf.Text.Trim(), 1, n[0], n[1], n[2], n[3], n[4], n[5], n[6],
+                    commentaire.Text.Trim(), captureId != null ? TagsOcr : TagsManuel, id == 0 ? null : id, confiance);
+                if (string.IsNullOrWhiteSpace(e.Jeu)) { erreur.Text = "Indiquez le jeu."; return false; }
+                if (!Serveur.Valider(e, out string m)) { erreur.Text = m; return false; }
+                var session = StyleJeuService.Ajouter(e, id, nom);
+                if (captureId is int cid) ServiceJeu.MarquerEnregistree(cid, session.Id);
+                Notif.Info("Session enregistrée" + (id == 0 ? "." : " pour " + nom + "."), id == 0 ? null : "Voir la fiche", id == 0 ? null : () => Shell.Aller(() => new PageFicheJoueur(id)));
+                Shell.Recharger();
+                return true;
+            }),
+            ("Annuler", "", () => true)
+        }, null, joueur, 620);
+    }
+
+    private static Border Manuelle() => U.Carte(U.Grille("*,Auto", 16,
+        U.Pile(4, U.T("Saisie manuelle", Theme.TailleLg, FontWeights.SemiBold), U.Sous("Pas d'écran de stats ? Notez vous-même les 7 indicateurs, ou partez d'un profil type.")),
+        U.Ligne(8,
+            U.Liste(StyleJeuEvaluator.NomsProfils.Select(n => new U.Choix(n, "Profil : " + n)).Prepend(new U.Choix("", "Profil de départ…")), "",
+                n => { if (n.Length > 0) Enregistrer(StyleJeuEvaluator.Profil(n), "EA FC", "PC", null, null); }, 220),
+            U.Bouton("Nouvelle évaluation", () => Enregistrer(new StyleJeu { Construction = 50, Pression = 50, Possession = 50, Transition = 50, Finition = 50, Creativite = 50, Discipline = 50 }, "EA FC", "PC", null, null), "", Ic.Ajouter)).Col(1)), 18);
+
+    private static Border Sessions()
+    {
+        var toutes = StyleJeuService.Toutes().OrderByDescending(s => s.Date).ToList();
+        var actions = U.Ligne(8,
+            U.BoutonIcone(Ic.Exporter, "Exporter les sessions (JSON)", () =>
+            {
+                var d = new Microsoft.Win32.SaveFileDialog { Filter = "JSON|*.json", FileName = $"scoutlink-style-{DateTime.Now:yyyy-MM-dd}.json" };
+                if (d.ShowDialog(Shell) != true) return;
+                File.WriteAllText(d.FileName, StyleJeuService.ExporterJson());
+                Notif.Info("Sessions exportées.");
+            }),
+            U.BoutonIcone(Ic.Importer, "Importer des sessions (JSON)", async () =>
+            {
+                var d = new Microsoft.Win32.OpenFileDialog { Filter = "JSON|*.json" };
+                if (d.ShowDialog(Shell) != true) return;
+                if (new FileInfo(d.FileName).Length > 20_000_000) { Notif.Erreur("Fichier trop volumineux."); return; }
+                if (!await Dialogue.Confirmer("Importer les sessions ?", "Les sessions actuelles seront remplacées par celles du fichier.", "Importer", true)) return;
+                if (StyleJeuService.ImporterJson(await File.ReadAllTextAsync(d.FileName))) { Notif.Info("Sessions importées."); Shell.Recharger(); }
+                else Notif.Erreur("Fichier de sessions invalide.");
+            }));
+        var entete = U.Grille("*,Auto", 0, U.Section($"Historique des sessions ({toutes.Count})"), actions.Col(1));
+        if (toutes.Count == 0) return U.Carte(U.Pile(8, entete, U.Sous("Aucune session enregistrée.")));
+
+        var t = new Tableau(new Colonne[] { new("Date", "120"), new("Joueur", "1.4*"), new("Jeu", "*"), new("Score", "64", true), new("Style", "2.4*"), new("Profil", "70"), new("", "48") }, null, 520);
+        foreach (var s in toutes.Take(200))
+        {
+            int id = s.Id;
+            t.Ajouter(s.JoueurId > 0 ? () => Shell.Aller(() => new PageFicheJoueur(s.JoueurId)) : null,
+                Tableau.Txt(s.Date.ToString("dd/MM/yy HH:mm", CultureInfo.InvariantCulture), "Texte2"),
+                Tableau.Txt(s.NomJoueur, "Texte", true),
+                Tableau.Txt($"{s.Jeu} · {s.Plateforme}", "Texte2"),
+                Tableau.Txt(s.Indicateurs.ScoreGlobal.ToString(CultureInfo.InvariantCulture), "Texte", true),
+                Tableau.Txt(StyleJeuEvaluator.Resume(s.Indicateurs), "Texte2"),
+                new Sparkline(PageFicheJoueur.ValeursStyle(s.Indicateurs), "Serie2", 60, 22),
+                U.BoutonIcone(Ic.Supprimer, "Supprimer la session", async () =>
+                {
+                    if (!await Dialogue.Confirmer("Supprimer la session ?", $"Session du {s.Date:dd/MM/yyyy} ({s.NomJoueur}).", "Supprimer", true)) return;
+                    StyleJeuService.Supprimer(id);
+                    Shell.Recharger();
+                }, "Danger"));
+        }
+        return U.Carte(U.Pile(10, entete, t), 16);
+    }
+
+    // ---------------------------------------------------------------- capture
+
+    private async Task CapturerEcran()
+    {
+        if (!OcrEcran.Disponible) { Notif.Erreur("OCR Windows indisponible sur ce poste."); return; }
+        int delai = Config.OcrDelaiSecondes;
+        var f = Shell;
+        f.WindowState = WindowState.Minimized;
+        System.Drawing.Bitmap image;
+        try
+        {
+            await Task.Delay(TimeSpan.FromSeconds(Math.Max(delai, 1)));
+            image = await Task.Run(() => OcrEcran.Capturer(OcrEcran.ZoneConfiguree()));
+        }
+        finally { f.Afficher(); }
+        Notif.Info("Lecture de la capture…");
+        using (image)
+        {
+            var c = await Task.Run(() => ServiceJeu.TraiterAsync(image, ServiceJeu.Surveillance?.Actuel?.Nom ?? "EA FC", "ecran", _cote));
+            if (c.Erreur != null) Notif.Erreur(c.Erreur);
+        }
+        Actualiser();
+    }
+
+    private async Task ImporterImage()
+    {
+        var d = new Microsoft.Win32.OpenFileDialog { Title = "Capture console ou photo de l'écran de stats", Filter = "Images|*.png;*.jpg;*.jpeg;*.bmp|Tous les fichiers|*.*" };
+        if (d.ShowDialog(Shell) != true) return;
+        if (new FileInfo(d.FileName).Length > 15_000_000) { Notif.Erreur("Image trop volumineuse (15 Mo maximum)."); return; }
+        System.Drawing.Bitmap image;
+        try { image = new System.Drawing.Bitmap(d.FileName); }
+        catch (ArgumentException) { Notif.Erreur("Ce fichier n'est pas une image lisible."); return; }
+        Notif.Info("Lecture de l'image…");
+        using (image)
+        {
+            var c = await Task.Run(() => ServiceJeu.TraiterAsync(image, ServiceJeu.Surveillance?.Actuel?.Nom ?? "EA FC", "image", _cote));
+            if (c.Erreur != null) Notif.Erreur(c.Erreur);
+        }
+        Actualiser();
+    }
+
+    private void ChoisirZone()
+    {
+        var f = Shell;
+        f.WindowState = WindowState.Minimized;
+        var r = SelecteurZone.Choisir();
+        f.Afficher();
+        if (r is not System.Drawing.Rectangle z) return;
+        Config.Enregistrer(new ParametresEntree(OcrZoneX: z.X, OcrZoneY: z.Y, OcrZoneLargeur: z.Width, OcrZoneHauteur: z.Height));
+        Notif.Info($"Zone enregistrée : {z.Width}×{z.Height} px.");
+        f.Recharger();
+    }
+}
+
+/// <summary>Grille simple à N colonnes égales (évite un XAML pour un UniformGrid espacé).</summary>
+internal sealed class UniformGridLite : Grid
+{
+    public UniformGridLite(int colonnes, UIElement[] enfants, double espace = 10)
+    {
+        for (int c = 0; c < colonnes; c++) ColumnDefinitions.Add(new ColumnDefinition());
+        int lignes = (enfants.Length + colonnes - 1) / colonnes;
+        for (int l = 0; l < lignes; l++) RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        for (int i = 0; i < enfants.Length; i++)
+        {
+            if (enfants[i] is FrameworkElement fe) fe.Margin = new Thickness(i % colonnes == 0 ? 0 : espace / 2, i < colonnes ? 0 : espace, i % colonnes == colonnes - 1 ? 0 : espace / 2, 0);
+            SetColumn(enfants[i], i % colonnes);
+            SetRow(enfants[i], i / colonnes);
+            Children.Add(enfants[i]);
+        }
+    }
+}
+
+/// <summary>
+/// Sélection d'une zone de l'écran principal : fenêtre plein écran translucide, glisser pour tracer
+/// le rectangle, Échap pour annuler. Les coordonnées sont converties en pixels physiques (DPI).
+/// </summary>
+internal static class SelecteurZone
+{
+    public static System.Drawing.Rectangle? Choisir()
+    {
+        var ecran = System.Windows.Forms.Screen.PrimaryScreen!.Bounds;
+        var w = new Window
+        {
+            WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, AllowsTransparency = true, Topmost = true, ShowInTaskbar = false,
+            Background = new SolidColorBrush(Color.FromArgb(90, 0, 0, 0)), Cursor = Cursors.Cross, WindowStartupLocation = WindowStartupLocation.Manual,
+            Left = 0, Top = 0, Width = SystemParameters.PrimaryScreenWidth, Height = SystemParameters.PrimaryScreenHeight
+        };
+        var canvas = new Canvas { Background = Brushes.Transparent };
+        var rect = new Rectangle { Stroke = new SolidColorBrush(Color.FromRgb(0x3D, 0xDC, 0x84)), StrokeThickness = 2, Fill = new SolidColorBrush(Color.FromArgb(40, 0x3D, 0xDC, 0x84)), Visibility = Visibility.Collapsed };
+        var consigne = new TextBlock
+        {
+            Text = "Tracez un rectangle autour du tableau de statistiques — Échap pour annuler", Foreground = Brushes.White, FontSize = 18,
+            Background = new SolidColorBrush(Color.FromArgb(180, 0, 0, 0)), Padding = new Thickness(14, 8, 14, 8)
+        };
+        Canvas.SetLeft(consigne, 40); Canvas.SetTop(consigne, 40);
+        canvas.Children.Add(rect); canvas.Children.Add(consigne);
+        w.Content = canvas;
+
+        Point? debut = null;
+        Rect? resultat = null;
+        canvas.MouseLeftButtonDown += (_, e) => { debut = e.GetPosition(canvas); rect.Visibility = Visibility.Visible; canvas.CaptureMouse(); };
+        canvas.MouseMove += (_, e) =>
+        {
+            if (debut is not Point d) return;
+            var p = e.GetPosition(canvas);
+            var r = new Rect(d, p);
+            Canvas.SetLeft(rect, r.X); Canvas.SetTop(rect, r.Y); rect.Width = r.Width; rect.Height = r.Height;
+        };
+        canvas.MouseLeftButtonUp += (_, e) =>
+        {
+            if (debut is not Point d) return;
+            canvas.ReleaseMouseCapture();
+            var r = new Rect(d, e.GetPosition(canvas));
+            if (r.Width >= 40 && r.Height >= 40) { resultat = r; w.Close(); }
+            else { debut = null; rect.Visibility = Visibility.Collapsed; }
+        };
+        w.KeyDown += (_, e) => { if (e.Key == Key.Escape) w.Close(); };
+        w.ShowDialog();
+        if (resultat is not Rect sel) return null;
+
+        // Pixels logiques (DIP) → pixels physiques de l'écran principal.
+        double sx = ecran.Width / SystemParameters.PrimaryScreenWidth, sy = ecran.Height / SystemParameters.PrimaryScreenHeight;
+        return new System.Drawing.Rectangle((int)Math.Round(sel.X * sx) + ecran.X, (int)Math.Round(sel.Y * sy) + ecran.Y,
+            (int)Math.Round(sel.Width * sx), (int)Math.Round(sel.Height * sy));
+    }
+}

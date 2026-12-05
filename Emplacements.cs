@@ -1,8 +1,21 @@
 /// <summary>Chemins des données utilisateur et écritures sûres.</summary>
 public static class Emplacements
 {
-    public static string Dossier { get; } = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ScoutLink");
+    /// <summary>
+    /// %LOCALAPPDATA%\ScoutLink, ou le dossier indiqué par SCOUTLINK_DONNEES
+    /// (utilisé par les tests pour ne jamais toucher aux vraies données de l'utilisateur).
+    /// </summary>
+    public static string Dossier { get; } = DossierRacine();
+
+    private static string DossierRacine()
+    {
+        string? force = Environment.GetEnvironmentVariable("SCOUTLINK_DONNEES");
+        string d = !string.IsNullOrWhiteSpace(force) && Path.IsPathFullyQualified(force)
+            ? force
+            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ScoutLink");
+        Directory.CreateDirectory(d);
+        return d;
+    }
 
     public static string SousDossier(string nom)
     {

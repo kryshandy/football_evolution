@@ -7,23 +7,27 @@ using System.Text.RegularExpressions;
 public class SourceWikidata : ISourceDonneesWeb
 {
     public string Nom => "Wikidata (SPARQL)";
-    public string CleCache => "web:wikidata:young-footballers";
+    public string CleCache => "web:wikidata:jeunes-tm-v2";
     public bool Active => Config.SourceWikidataActive;
 
     public async Task<SourceResult> MettreAJourAsync(IDepot depot, CancellationToken ct = default)
     {
         const string endpoint = "https://query.wikidata.org/sparql";
         const string sparql = @"
-SELECT ?joueur ?joueurLabel ?dateNaissance ?paysLabel ?clubLabel ?photo WHERE {
+SELECT ?joueur (SAMPLE(?nom) AS ?joueurLabel) (MAX(?naissance) AS ?dateNaissance) (SAMPLE(?paysNom) AS ?paysLabel)
+       (SAMPLE(?clubNom) AS ?clubLabel) (SAMPLE(?image) AS ?photo) (SAMPLE(?tm) AS ?transfermarkt) WHERE {
   ?joueur wdt:P106 wd:Q937857;
-          wdt:P27 ?pays;
-          wdt:P569 ?dateNaissance.
-  OPTIONAL { ?joueur wdt:P54 ?club. }
-  OPTIONAL { ?joueur wdt:P18 ?photo. }
-  SERVICE wikibase:label { bd:serviceParam wikibase:language ""fr,en"". }
+          wdt:P569 ?naissance.
+  FILTER(?naissance >= ""2004-01-01T00:00:00Z""^^xsd:dateTime)
+  ?joueur wdt:P2446 ?tm.
+  OPTIONAL { ?joueur wdt:P27 ?pays. ?pays rdfs:label ?paysNom. FILTER(LANG(?paysNom) = ""fr"") }
+  OPTIONAL { ?joueur p:P54 ?st. ?st ps:P54 ?club. FILTER NOT EXISTS { ?st pq:P582 ?fin. } ?club rdfs:label ?clubNom. FILTER(LANG(?clubNom) = ""fr"") }
+  OPTIONAL { ?joueur wdt:P18 ?image. }
+  OPTIONAL { ?joueur rdfs:label ?nom. FILTER(LANG(?nom) IN (""fr"", ""en"")) }
 }
-ORDER BY ?dateNaissance
-LIMIT 30";
+GROUP BY ?joueur
+ORDER BY DESC(?dateNaissance)
+LIMIT 60";
 
         var erreurs = new List<string>();
         int ajoutes = 0, misesAJour = 0, lus = 0;
@@ -59,11 +63,19 @@ LIMIT 30";
                 string photo = GetLabel(b, "photo");
 
                 int age = 0;
-                if (DateTime.TryParse(dateNaissance, CultureInfo.InvariantCulture, DateTimeStyles.None, out var naissance))
-                    age = Math.Clamp(DateTime.Today.Year - naissance.Year, 10, 45);
+                if (DateTime.TryParse(dateNaissance, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal, out var naissance))
+                {
+                    var auj = DateTime.Today;
+                    age = auj.Year - naissance.Year - (auj.DayOfYear < naissance.DayOfYear ? 1 : 0);
+                    age = Math.Clamp(age, 0, 60);
+                }
 
+                // P2446 = identifiant Transfermarkt : même identité que l'Observatoire (préfixe tm:),
+                // ce qui relie la fiche aux données réelles sans fusion hasardeuse par le nom.
+                string tm = GetLabel(b, "transfermarkt");
                 string entite = GetEntityId(GetLabel(b, "joueur"));
-                string idExterne = string.IsNullOrWhiteSpace(entite) ? "" : "wikidata:" + entite;
+                string idExterne = tm.Length > 0 && tm.All(char.IsDigit) ? ServiceMonde.PrefixeId + tm
+                    : string.IsNullOrWhiteSpace(entite) ? "" : "wikidata:" + entite;
 
                 var joueurImporte = new Joueur
                 {

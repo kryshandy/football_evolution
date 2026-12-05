@@ -12,13 +12,6 @@
     <ProjectReference Include="..\ScoutLink.csproj" />
   </ItemGroup>
 
-  <!-- WebView2 WPF n'est pas utilisé : on évite le conflit WindowsBase dans les tests. -->
-  <Target Name="RetirerReferenceWpfWebView2" BeforeTargets="ResolveAssemblyReferences">
-    <ItemGroup>
-      <Reference Remove="@(Reference)" Condition="'%(Filename)' == 'Microsoft.Web.WebView2.Wpf'" />
-    </ItemGroup>
-  </Target>
-
   <ItemGroup>
     <PackageReference Include="coverlet.collector" Version="6.0.4" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
