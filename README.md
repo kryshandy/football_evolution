@@ -32,9 +32,9 @@ détaillés dans [docs/RECHERCHES.md](docs/RECHERCHES.md).
 - **Détecteur de pépites** (`Ui/Pages/PagePepites.cs`) : jeunes joueurs dont la forme est élevée par rapport à
   leur âge et à leur valeur, avec un temps de jeu en hausse ; filtres âge, poste, pays, championnat, valeur maximale.
 - **Compagnon mobile** (`Jeu/ServeurCompagnon.cs`) : petit serveur HTTP local, démarré **uniquement sur demande**,
-  qui n'accepte que les adresses du **réseau privé**. Un **QR code** (QRCoder) donne l'adresse, qui contient un
+  qui n'accepte que les appareils du **même sous-réseau local** (VPN et cartes virtuelles écartés, 4 connexions au plus par appareil). Un **QR code** (QRCoder) donne l'adresse, qui contient un
   **jeton aléatoire** généré à chaque démarrage ; le téléphone envoie la photo de l'écran de stats (taille et débit
-  limités, type de fichier vérifié par sa signature). Le serveur s'arrête seul après **15 minutes d'inactivité** et
+  limités, dimensions lues dans l'en-tête avant décodage : 24 Mpx au plus). Le serveur s'arrête seul après **15 minutes d'inactivité** ou **60 minutes** au total, et
   le lien est alors invalidé.
 - **Rapports PDF** (`Rapports/`, PDFsharp, licence MIT) : fiche de recrutement d'un joueur, comparaison
   multi-joueurs, analyse des sessions de jeu.
@@ -248,7 +248,7 @@ déclenche une alerte sur le tableau de bord.
 | `installer/` | Script Inno Setup (`ScoutLink.iss`) et textes d'accueil. |
 | `build-setup.ps1`, `publish.ps1` | Construction de l'installateur ; publication simple. |
 | `.github/workflows/` | Intégration continue (`ci.yml`) et publication (`release.yml`). |
-| `ScoutLink.Tests/` | Environ 185 tests xUnit. |
+| `ScoutLink.Tests/` | 284 tests xUnit (5 manuels ignorés en intégration continue). |
 | `docs/` | Guide d'utilisation (`GUIDE.md`), recherches et choix techniques (`RECHERCHES.md`) ; livrés avec l'installateur. |
 
 ## Données utilisateur (`%LOCALAPPDATA%\ScoutLink\`)

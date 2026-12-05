@@ -89,7 +89,7 @@ ou mobile.
   statistiques sont lues sur votre PC. Les valeurs incohérentes sont signalées pour que vous les corrigiez.
 - **Sur console ou sur mobile** : démarrez le compagnon mobile et scannez le QR code avec votre téléphone ;
   photographiez l'écran de stats de la télé, la photo arrive directement sur le PC par votre Wi-Fi. Le lien est
-  temporaire (arrêt après 15 minutes d'inactivité). Vous pouvez aussi importer une capture d'écran.
+  temporaire (arrêt après 15 minutes d'inactivité ou 60 minutes au total) et ne fonctionne que sur votre réseau local privé. Vous pouvez aussi importer une capture d'écran.
 - **Saisie manuelle** : pas de capture possible ? Saisissez les statistiques à la main ; elles alimentent l'analyse
   de la même façon.
 - **Analyse de votre jeu** : après quelques matchs, ScoutLink montre vos tendances, vos points forts et faibles avec
