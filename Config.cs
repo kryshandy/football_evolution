@@ -32,6 +32,8 @@ public static class Config
     public static bool JeuSurveillanceActive { get; private set; } = true;
     public static bool JeuEnregistrementAuto { get; private set; }
     public static int JeuConfianceMin { get; private set; } = 60;
+    /// <summary>Méthode de capture des fenêtres de jeu : auto, wgc, printwindow ou ecran (voir CaptureFenetre).</summary>
+    public static string JeuMethodeCapture { get; private set; } = "auto";
     public static string[] JeuxConnus { get; private set; } = { "FC26", "FC25", "FC24", "FIFA23", "eFootball", "fm", "UFL" };
     public static int OcrZoneX { get; private set; }
     public static int OcrZoneY { get; private set; }
@@ -71,6 +73,7 @@ public static class Config
             if (p.JeuSurveillanceActive is bool js) JeuSurveillanceActive = js;
             if (p.JeuEnregistrementAuto is bool ja) JeuEnregistrementAuto = ja;
             if (p.JeuConfianceMin is int jc) JeuConfianceMin = Math.Clamp(jc, 0, 100);
+            if (p.JeuMethodeCapture != null) JeuMethodeCapture = CaptureFenetre.Code(CaptureFenetre.DepuisCode(p.JeuMethodeCapture));
             if (p.JeuxConnus != null)
                 JeuxConnus = p.JeuxConnus.Select(x => (x ?? "").Trim().Replace(".exe", "", StringComparison.OrdinalIgnoreCase))
                     .Where(x => x.Length is > 0 and <= 60).Distinct(StringComparer.OrdinalIgnoreCase).Take(30).ToArray();
@@ -95,6 +98,7 @@ public static class Config
                 ["JeuSurveillanceActive"] = JeuSurveillanceActive,
                 ["JeuEnregistrementAuto"] = JeuEnregistrementAuto,
                 ["JeuConfianceMin"] = JeuConfianceMin,
+                ["JeuMethodeCapture"] = JeuMethodeCapture,
                 ["JeuxConnus"] = JeuxConnus,
                 ["OcrZoneX"] = OcrZoneX,
                 ["OcrZoneY"] = OcrZoneY,
@@ -163,6 +167,7 @@ public static class Config
             JeuSurveillanceActive = Bool(r, "JeuSurveillanceActive", JeuSurveillanceActive);
             JeuEnregistrementAuto = Bool(r, "JeuEnregistrementAuto", JeuEnregistrementAuto);
             JeuConfianceMin = Math.Clamp(Nombre(r, "JeuConfianceMin", JeuConfianceMin), 0, 100);
+            JeuMethodeCapture = CaptureFenetre.Code(CaptureFenetre.DepuisCode(Texte(r, "JeuMethodeCapture", JeuMethodeCapture)));
             if (r.TryGetProperty(nameof(JeuxConnus), out var jx) && jx.ValueKind == JsonValueKind.Array)
                 JeuxConnus = jx.EnumerateArray().Where(e => e.ValueKind == JsonValueKind.String).Select(e => e.GetString()!.Trim())
                     .Where(x => x.Length is > 0 and <= 60).Distinct(StringComparer.OrdinalIgnoreCase).Take(30).ToArray();
@@ -209,5 +214,6 @@ public record ParametresEntree(
     int? MondeActualisationAutoJours = null,
     bool? JeuSurveillanceActive = null,
     bool? JeuEnregistrementAuto = null,
+    string? JeuMethodeCapture = null,
     int? JeuConfianceMin = null,
     string[]? JeuxConnus = null);

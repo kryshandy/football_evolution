@@ -1,5 +1,4 @@
-using System.Globalization;
-using System.Text.RegularExpressions;
+﻿using System.Globalization;
 
 /// <summary>Analyse d'un écran de statistiques FIFA/EA FC produite par OCR.</summary>
 public sealed record AnalyseStyleJeuOcr(
@@ -9,22 +8,31 @@ public sealed record AnalyseStyleJeuOcr(
     int Confiance,
     IReadOnlyList<string> Avertissements,
     string TexteBrut,
-    string Cote);
+    string Cote)
+{
+    /// <summary>Incohérences détectées entre les statistiques (à vérifier avant d'enregistrer).</summary>
+    public IReadOnlyList<string> Incoherences { get; init; } = Array.Empty<string>();
+
+    /// <summary>Corrections automatiques appliquées (confusions OCR, valeur déduite…).</summary>
+    public IReadOnlyList<string> Corrections { get; init; } = Array.Empty<string>();
+
+    /// <summary>Valeurs lues pour les deux équipes (base de la correction manuelle).</summary>
+    public IReadOnlyDictionary<string, ValeursStat> Valeurs { get; init; } = new Dictionary<string, ValeursStat>();
+
+    /// <summary>Variante d'image retenue pour l'OCR (brute, contraste, binaire…), si connue.</summary>
+    public string? Variante { get; init; }
+}
 
 /// <summary>
 /// Transforme un texte OCR d'écran de statistiques en indicateurs de style de jeu.
 /// Le parseur est déterministe et ne dépend d'aucun modèle : il lit des libellés
-/// français/anglais et des nombres positionnés à gauche et à droite de l'écran.
+/// français/anglais et des nombres positionnés à gauche et à droite de l'écran,
+/// corrige les confusions OCR des zones numériques et contrôle la cohérence des valeurs
+/// (voir <see cref="CoherenceStats"/>).
 /// </summary>
 public static class ParseurStatsFifa
 {
-    private sealed record Lecture(double? Gauche, double? Droite)
-    {
-        public double? Cote(bool gauche) => gauche ? Gauche : Droite;
-        public double? Oppose(bool gauche) => gauche ? Droite : Gauche;
-    }
-
-    private sealed record Nombre(double Valeur, float X, float Y);
+    private sealed record Nombre(double Valeur, float X, float Y, string Brut, bool Corrige);
 
     private static readonly (string Cle, string Alias)[] AliasBruts =
     {
@@ -73,34 +81,26 @@ public static class ParseurStatsFifa
         .ThenByDescending(a => a.Alias.Length)
         .ToArray();
 
-    private static readonly Regex NombreRegex = new(
-        @"^\d{1,3}(?:[.,]\d{1,2})?%?$",
-        RegexOptions.Compiled | RegexOptions.CultureInvariant);
-
     /// <summary>Analyse un résultat OCR. <paramref name="cote"/> vaut « gauche » ou « droite ».</summary>
     public static AnalyseStyleJeuOcr Analyser(ResultatOcr ocr, string? cote = "droite")
     {
         ArgumentNullException.ThrowIfNull(ocr);
 
-        bool gauche = (cote ?? "droite").Trim().StartsWith("g", StringComparison.OrdinalIgnoreCase);
-        string coteNormalise = gauche ? "gauche" : "droite";
-        var avertissements = new List<string>();
-
         var nombres = new List<Nombre>();
         foreach (var ligne in ocr.Lignes)
         {
+            // Les mots d'un libellé reconnu ne sont jamais « corrigés » en nombres.
             foreach (var mot in ligne.Mots)
             {
-                string brut = (mot.Texte ?? "").Trim();
-                if (!NombreRegex.IsMatch(brut)) continue;
-                string propre = brut.TrimEnd('%').Replace(',', '.');
-                if (!double.TryParse(propre, NumberStyles.Float, CultureInfo.InvariantCulture, out double valeur)) continue;
-                nombres.Add(new Nombre(valeur, mot.CentreX, mot.CentreY));
+                if (!CoherenceStats.EssayerLireNombre(mot.Texte, out double valeur, out bool corrige)) continue;
+                if (corrige && CleDeLigne(mot.Texte) != null) continue;
+                nombres.Add(new Nombre(valeur, mot.CentreX, mot.CentreY, (mot.Texte ?? "").Trim(), corrige));
             }
         }
 
-        var lectures = new Dictionary<string, Lecture>(StringComparer.Ordinal);
+        var lectures = new Dictionary<string, ValeursStat>(StringComparer.Ordinal);
         var nombresUtilises = new HashSet<Nombre>();
+        var corrections = new List<string>();
 
         foreach (var ligne in ocr.Lignes.OrderBy(l => l.CentreY))
         {
@@ -132,10 +132,33 @@ public static class ParseurStatsFifa
             if (choixGauche == null && proches.Count == 1) choixGauche = proches[0];
             if (choixDroite == null && proches.Count == 1) choixDroite = proches[0];
 
-            lectures[cle] = new Lecture(choixGauche?.Valeur, choixDroite?.Valeur);
-            if (choixGauche != null) nombresUtilises.Add(choixGauche);
-            if (choixDroite != null) nombresUtilises.Add(choixDroite);
+            lectures[cle] = new ValeursStat(ValeurCorrigee(cle, choixGauche, corrections), ValeurCorrigee(cle, choixDroite, corrections));
+            foreach (var n in new[] { choixGauche, choixDroite })
+            {
+                if (n == null || !nombresUtilises.Add(n) || !n.Corrige) continue;
+                corrections.Add($"{CoherenceStats.Libelle(cle)} : « {n.Brut} » lu comme {n.Valeur.ToString("0.##", CultureInfo.GetCultureInfo("fr-FR"))}.");
+            }
         }
+
+        return AnalyserValeurs(lectures, cote, ocr.Texte, corrections, depuisOcr: true);
+    }
+
+    /// <summary>
+    /// Calcule les indicateurs à partir de valeurs déjà extraites (OCR ou correction manuelle),
+    /// après contrôle de cohérence.
+    /// </summary>
+    public static AnalyseStyleJeuOcr AnalyserValeurs(
+        IReadOnlyDictionary<string, ValeursStat> valeurs, string? cote = "droite", string texteBrut = "",
+        IEnumerable<string>? correctionsInitiales = null, bool depuisOcr = false)
+    {
+        ArgumentNullException.ThrowIfNull(valeurs);
+        bool gauche = (cote ?? "droite").Trim().StartsWith("g", StringComparison.OrdinalIgnoreCase);
+        string coteNormalise = gauche ? "gauche" : "droite";
+        var avertissements = new List<string>();
+        var corrections = new List<string>(correctionsInitiales ?? Array.Empty<string>());
+
+        var lectures = new Dictionary<string, ValeursStat>(valeurs, StringComparer.Ordinal);
+        var incoherences = CoherenceStats.Verifier(lectures, corrections);
 
         var indicateurs = new Dictionary<string, double>(StringComparer.Ordinal);
         void Ajouter(string nom, double? valeur)
@@ -168,7 +191,7 @@ public static class ParseurStatsFifa
 
         double? precisionPasses = V("precisionPasses");
         if (precisionPasses == null && V("passesReussies") is double reussies && V("passes") is double totales && totales > 0)
-            precisionPasses = reussies / totales * 100;
+            precisionPasses = Math.Min(100, reussies / totales * 100);
 
         double? partPasses = Partage("passes");
         if (precisionPasses is double acc)
@@ -180,7 +203,7 @@ public static class ParseurStatsFifa
         double? partDuels = PartageSomme("tacles", "interceptions");
         double? volumePression = (V("tacles") ?? 0) + (V("interceptions") ?? 0);
         if (duelsGagnes is double duels)
-            Ajouter("Pression", duels);
+            Ajouter("Pression", V("duels") is double total && total > 0 && duels <= total ? duels / total * 100 : duels);
         else if (partDuels is double pd)
             Ajouter("Pression", 15 + pd * 0.7);
         else if (V("tacles") != null || V("interceptions") != null)
@@ -195,7 +218,7 @@ public static class ParseurStatsFifa
 
         double? precisionTirs = V("precisionTirs");
         if (precisionTirs == null && V("tirsCadres") is double cadres && V("tirs") is double tirsTotal && tirsTotal > 0)
-            precisionTirs = cadres / tirsTotal * 100;
+            precisionTirs = Math.Min(100, cadres / tirsTotal * 100);
 
         var composantesFinition = new List<(double Valeur, double Poids)>();
         if (precisionTirs is double pt) composantesFinition.Add((pt, 0.55));
@@ -250,7 +273,7 @@ public static class ParseurStatsFifa
             if (v is double valeur) stats[cle] = valeur;
         }
 
-        if (string.IsNullOrWhiteSpace(ocr.Texte))
+        if (depuisOcr && string.IsNullOrWhiteSpace(texteBrut))
             avertissements.Add("Aucun texte n'a été détecté. Vérifiez que l'écran de statistiques est bien visible et que la langue OCR est installée.");
         if (lectures.Count == 0)
             avertissements.Add("Aucune statistique reconnue. Cadrez l'écran de stats FIFA/EA FC (possession, tirs, passes…) et réessayez.");
@@ -258,11 +281,13 @@ public static class ParseurStatsFifa
             avertissements.Add("Certaines statistiques n'ont pas été reconnues : complétez ou corrigez les indicateurs avant d'enregistrer.");
         if (lectures.Count > 0 && !lectures.Keys.Any(k => k is "possession" or "passes" or "tirs"))
             avertissements.Add("L'écran ne ressemble pas à un écran de statistiques de match. Utilisez l'écran « Statistiques » après le match.");
+        if (incoherences.Count > 0)
+            avertissements.Add($"{incoherences.Count} incohérence(s) détectée(s) dans les statistiques lues : vérifiez-les avant d'enregistrer.");
 
         bool ok = lectures.Count > 0 && indicateurs.Count >= 3 &&
                   lectures.Keys.Any(k => k is "possession" or "passes" or "tirs" or "precisionPasses");
 
-        int confiance = (int)Math.Round(Math.Clamp(indicateurs.Count / 7.0 * 100, 0, 100));
+        int confiance = CoherenceStats.Confiance(indicateurs.Count, incoherences, corrections.Count, ok);
 
         return new AnalyseStyleJeuOcr(
             ok,
@@ -270,8 +295,13 @@ public static class ParseurStatsFifa
             stats,
             confiance,
             avertissements.Distinct().ToList(),
-            ocr.Texte,
-            coteNormalise);
+            texteBrut,
+            coteNormalise)
+        {
+            Incoherences = incoherences.Select(i => i.Message).Distinct().ToList(),
+            Corrections = corrections.Distinct().ToList(),
+            Valeurs = lectures
+        };
     }
 
     /// <summary>Clé de statistique reconnue sur une ligne, ou null.</summary>
@@ -284,6 +314,14 @@ public static class ParseurStatsFifa
             if (ContientMots(n, alias)) return cle;
         }
         return null;
+    }
+
+    /// <summary>« 4596 » pour une possession : le « % » a été lu « 96 » → 45.</summary>
+    private static double? ValeurCorrigee(string cle, Nombre? n, List<string> corrections)
+    {
+        if (n == null || !CoherenceStats.EstPourcentage(cle) || n.Valeur <= 100 || !CoherenceStats.CorrigerPourcent(n.Brut, out double v)) return n?.Valeur;
+        corrections.Add($"{CoherenceStats.Libelle(cle)} : « {n.Brut} » lu comme {v.ToString("0.##", CultureInfo.GetCultureInfo("fr-FR"))} % (symbole % mal reconnu).");
+        return v;
     }
 
     private static Nombre? PlusProche(List<Nombre> nombres, float cible)

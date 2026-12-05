@@ -367,8 +367,7 @@ public static class Serveur
                             image.Save(ms, System.Drawing.Imaging.ImageFormat.Png);
                             b64 = Convert.ToBase64String(ms.ToArray());
                         }
-                        var ocr = await OcrEcran.LireAsync(image).ConfigureAwait(false);
-                        return (Analyse: ParseurStatsFifa.Analyser(ocr, entree.Cote), B64: b64);
+                        return (Analyse: await LectureStatsRobuste.LireAsync(image, entree.Cote).ConfigureAwait(false), B64: b64);
                     });
                     analyse = res.Analyse;
                     imageBase64 = string.IsNullOrEmpty(res.B64) ? null : res.B64;
@@ -551,6 +550,8 @@ public static class Serveur
         },
         analyse.Stats,
         analyse.Avertissements,
+        analyse.Incoherences,
+        analyse.Corrections,
         texte = analyse.TexteBrut,
         delai,
         imageBase64
