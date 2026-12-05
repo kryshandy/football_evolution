@@ -505,27 +505,49 @@ public sealed class FenetrePrincipale : Window, IDisposable
     }
 }
 
-/// <summary>Préférences d'interface (thème) dans %LOCALAPPDATA%\ScoutLink\interface.json.</summary>
+/// <summary>
+/// Préférences d'interface (thème, langue, visite guidée…) dans %LOCALAPPDATA%\ScoutLink\interface.json.
+/// Chaque clé est lue et écrite indépendamment : écrire le thème ne fait pas perdre la langue.
+/// </summary>
 public static class Preferences
 {
     private static readonly string Chemin = Emplacements.Chemin("interface.json");
+    private static readonly object Verrou = new();
 
     public static string Theme
     {
-        get
+        get => Lire("theme") ?? "stade";
+        set => Ecrire("theme", value);
+    }
+
+    public static string? Lire(string cle)
+    {
+        lock (Verrou) return Tout().TryGetValue(cle, out var v) ? v : null;
+    }
+
+    public static void Ecrire(string cle, string valeur)
+    {
+        lock (Verrou)
         {
-            try
-            {
-                if (!File.Exists(Chemin)) return "stade";
-                using var d = JsonDocument.Parse(File.ReadAllText(Chemin));
-                return d.RootElement.TryGetProperty("theme", out var t) ? t.GetString() ?? "stade" : "stade";
-            }
-            catch (Exception ex) when (ex is JsonException or IOException) { return "stade"; }
+            var d = Tout();
+            d[cle] = valeur;
+            try { Emplacements.EcrireAtomique(Chemin, JsonSerializer.Serialize(d)); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Journal.Erreur("Préférences non enregistrées.", ex); }
         }
-        set
+    }
+
+    private static Dictionary<string, string> Tout()
+    {
+        try
         {
-            try { File.WriteAllText(Chemin, JsonSerializer.Serialize(new { theme = value })); }
-            catch (IOException ex) { Journal.Erreur("Préférences non enregistrées.", ex); }
+            if (!File.Exists(Chemin)) return new();
+            using var doc = JsonDocument.Parse(File.ReadAllText(Chemin));
+            var d = new Dictionary<string, string>();
+            if (doc.RootElement.ValueKind != JsonValueKind.Object) return d;
+            foreach (var p in doc.RootElement.EnumerateObject())
+                if (p.Value.ValueKind == JsonValueKind.String) d[p.Name] = p.Value.GetString() ?? "";
+            return d;
         }
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException) { return new(); }
     }
 }

@@ -51,6 +51,8 @@
 
   <ItemGroup>
     <None Update="appsettings.json" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Traductions de l'interface, embarquées dans l'exécutable. -->
+    <EmbeddedResource Include="Ui\Traductions\*.json" />
   </ItemGroup>
 
 </Project>
