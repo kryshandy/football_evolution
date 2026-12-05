@@ -17,6 +17,16 @@ public class Commentaire
     public string Texte { get; set; } = "";
 }
 
+/// <summary>Note d'un joueur dans un jeu : EAFC = note générale 0-99, FM = capacité actuelle 1-200 (potentiel facultatif).</summary>
+public class NoteJeu
+{
+    public string Jeu { get; set; } = "EAFC";      // "EAFC" ou "FM"
+    public string Edition { get; set; } = "";       // ex. « FC 26 », « FM 26 »
+    public string Date { get; set; } = "";          // yyyy-MM-dd
+    public int Note { get; set; }
+    public int Potentiel { get; set; }              // 0 = inconnu
+}
+
 public class Joueur
 {
     public int Id { get; set; }
@@ -42,6 +52,8 @@ public class Joueur
     public string SynchroLe { get; set; } = "";
     public List<Saison> Carriere { get; set; } = new();
     public List<Commentaire> Commentaires { get; set; } = new();
+    /// <summary>Notes relevées dans les jeux vidéo (EA SPORTS FC, Football Manager) ; absent des anciens fichiers.</summary>
+    public List<NoteJeu> NotesJeu { get; set; } = new();
 
     // Propriétés calculées : envoyées à la page, ignorées à la lecture du fichier.
     public int Score
@@ -115,6 +127,22 @@ public record NotesEntree(
     [property: Range(0, 100)] int Technique,
     [property: Range(0, 100)] int Passes,
     [property: Range(0, 100)] int Placement);
+
+public record NoteJeuEntree(
+    [property: Required, RegularExpression("^(EAFC|FM)$", ErrorMessage = "Jeu : EAFC ou FM.")] string? Jeu,
+    [property: StringLength(20)] string? Edition,
+    [property: Range(1, 200, ErrorMessage = "Note : 1 à 200 (0 à 99 pour EA SPORTS FC).")] int Note,
+    [property: Range(0, 200)] int Potentiel = 0,
+    [property: StringLength(10)] string? Date = null) : IValidatableObject
+{
+    public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+    {
+        if (Jeu == "EAFC" && (Note > 99 || Potentiel > 99))
+            yield return new ValidationResult("Dans EA SPORTS FC, les notes vont de 1 à 99.");
+        if (!string.IsNullOrEmpty(Date) && !DateOnly.TryParseExact(Date, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out _))
+            yield return new ValidationResult("Date au format aaaa-mm-jj.");
+    }
+}
 
 public record CommentaireEntree([property: Required, StringLength(1000)] string? Texte);
 public record IdApiEntree([property: Required, StringLength(40)] string? IdApi);

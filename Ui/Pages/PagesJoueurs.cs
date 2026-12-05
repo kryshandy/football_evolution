@@ -31,9 +31,10 @@ public sealed class PageJoueurs : PageBase
             U.Segment("Tous", "vue", _vue == "tous", () => { _vue = "tous"; Remplir(); }),
             U.Segment("Suivis", "vue", _vue == "suivis", () => { _vue = "suivis"; Remplir(); }),
             U.Segment("Joueurs réels", "vue", _vue == "reels", () => { _vue = "reels"; Remplir(); }),
-            U.Segment("Talents", "vue", _vue == "talents", () => { _vue = "talents"; Remplir(); }));
+            U.Segment("Talents", "vue", _vue == "talents", () => { _vue = "talents"; Remplir(); }),
+            U.Segment("Écart jeu/réalité", "vue", _vue == "ecart", () => { _vue = "ecart"; Remplir(); }));
         var tri = U.Liste(new U.Choix[] { new("score", "Trier : score"), new("forme", "Trier : forme réelle"), new("progression", "Trier : progression"),
-            new("valeur", "Trier : valeur"), new("nom", "Trier : nom") }, _tri, v => { _tri = v; Remplir(); }, 200);
+            new("valeur", "Trier : valeur"), new("ecart", "Trier : écart jeu/réalité"), new("nom", "Trier : nom") }, _tri, v => { _tri = v; Remplir(); }, 200);
 
         var barre = U.Grille("*,Auto", 0,
             U.Flux(10, recherche, vues, tri),
@@ -53,12 +54,13 @@ public sealed class PageJoueurs : PageBase
         var tous = Shell.Depot.Tous();
         string q = IdentiteJoueur.Normaliser(_q);
         IEnumerable<Joueur> l = tous.Where(j => q.Length == 0 || IdentiteJoueur.Normaliser($"{j.Nom} {j.Club} {j.Pays} {j.Poste}").Contains(q, StringComparison.Ordinal));
-        l = _vue switch { "suivis" => l.Where(j => j.Suivi), "reels" => l.Where(j => j.Reel), "talents" => l.Where(j => !j.Reel), _ => l };
+        l = _vue switch { "suivis" => l.Where(j => j.Suivi), "reels" => l.Where(j => j.Reel), "talents" => l.Where(j => !j.Reel), "ecart" => l.Where(j => j.NotesJeu.Count > 0), _ => l };
         l = _tri switch
         {
             "forme" => l.OrderByDescending(j => j.Forme),
             "progression" => l.OrderByDescending(j => j.Delta),
             "valeur" => l.OrderByDescending(j => j.ValeurEur),
+            "ecart" => l.OrderByDescending(j => NoteJeuVsReel.Principale(j) is { Verdict: not VerdictJeu.Indetermine } c ? Math.Abs(c.Ecart) : -1),
             "nom" => l.OrderBy(j => j.Nom, StringComparer.CurrentCultureIgnoreCase),
             _ => l.OrderByDescending(j => j.Score)
         };
@@ -77,7 +79,7 @@ public sealed class PageJoueurs : PageBase
         var t = new Tableau(new Colonne[]
         {
             new("Joueur", "2.4*"), new("Âge", "52", true), new("Poste", "*"), new("Score", "70", true), new("Évolution", "1.3*"),
-            new("Forme réelle", "100", true), new("Valeur", "90", true), new("", "96")
+            new("Forme réelle", "100", true), new("Jeu vs réel", "110"), new("Valeur", "90", true), new("", "96")
         });
         foreach (var j in liste)
         {
@@ -100,6 +102,7 @@ public sealed class PageJoueurs : PageBase
                 Tableau.Txt(j.Score > 0 ? j.Score.ToString(CultureInfo.InvariantCulture) : "—", "Texte", true),
                 evol,
                 j.Forme >= 0 ? Monde.PuceForme(j.Forme) : Tableau.Txt("—", "Texte2"),
+                PuceJeu(j),
                 Tableau.Txt(U.Euros(j.ValeurEur)),
                 U.Ligne(2, suivre, comparer));
         }
@@ -108,6 +111,14 @@ public sealed class PageJoueurs : PageBase
         _resultats.Children.Add(U.Grille("*,Auto", 0,
             U.Sous($"{liste.Count} joueur(s) affiché(s) sur {tous.Count} · {tous.Count(x => x.Suivi)} suivi(s)"),
             sel > 0 ? U.Bouton($"Comparer ({sel})", () => Shell.Aller(() => new PageComparer()), "", Ic.Comparer).Col(1) : new Border()).Marge(4, 12, 4, 0));
+    }
+
+    /// <summary>Verdict « note du jeu vs forme réelle » du joueur (le plus marqué des jeux saisis), ou un tiret.</summary>
+    private static UIElement PuceJeu(Joueur j)
+    {
+        if (NoteJeuVsReel.Principale(j) is not { } c) return Tableau.Txt("—", "Texte2");
+        string court = c.Verdict switch { VerdictJeu.SousNote => "Sous-noté", VerdictJeu.SurNote => "Sur-noté", VerdictJeu.Coherent => "Cohérent", _ => "Forme ?" };
+        return U.Pastille(court + (c.Verdict is VerdictJeu.SousNote or VerdictJeu.SurNote ? " " + c.Ecart.ToString("+0;-0", CultureInfo.InvariantCulture) : ""), CarteNoteJeu.Cle(c.Verdict)).Bulle(c.Libelle);
     }
 
     // ---------------------------------------------------------------- actions statiques (palette, voix, menus)
@@ -300,6 +311,7 @@ public sealed class PageFicheJoueur : PageBase
                 Shell.Recharger();
             }, "", Ic.Actualiser).Bulle("Met à jour club, âge, forme, valeur et saisons depuis l'Observatoire") : null,
             idMonde is long im2 ? U.Bouton("Fiche Observatoire", () => Shell.Aller(() => new PageFicheMonde(im2)), "", Ic.Monde) : null,
+            U.BoutonAsync("Exporter en PDF", () => ExportPdfUi.ExporterJoueur(j), "", Ic.Exporter).Bulle("Fiche de recrutement A4 : forme, notes, courbe, saisons, commentaires"),
             U.BoutonAsync("Importer API-Football", () => ImporterApi(j), "", Ic.Telecharger).Bulle("Saisons détaillées (clé API-Football requise)"),
             U.BoutonAsync("ID API", async () =>
             {
@@ -431,6 +443,7 @@ public sealed class PageFicheJoueur : PageBase
 
         Contenu(U.Pile(18, entete,
             U.Grille("*,1.5*", 18, U.Pile(18, notes, style), U.Pile(18, evolution, saisons)),
+            CarteNoteJeu.Construire(this, j),
             commentaires));
         return Task.CompletedTask;
     }
@@ -516,7 +529,8 @@ public sealed class PageComparer : PageBase
             b.SetResourceReference(Control.ForegroundProperty, Couleurs[i]);
             return (UIElement)b;
         }).ToArray());
-        var barre = U.Flux(12, ajout, puces);
+        var barre = U.Flux(12, ajout, puces,
+            choisis.Count >= 2 ? U.BoutonAsync("Exporter en PDF", () => ExportPdfUi.ExporterJoueurs(choisis), "", Ic.Exporter).Bulle("Rapport PDF : comparaison puis fiche de chaque joueur") : null);
 
         if (choisis.Count < 2)
         {

@@ -17,6 +17,8 @@ public interface IDepot
     Joueur? SupprimerSaison(int id, int index);
     Joueur? MettreNotes(int id, NotesEntree notes);
     Joueur? AjouterCommentaire(int id, string texte);
+    Joueur? AjouterNoteJeu(int id, NoteJeuEntree note);
+    Joueur? SupprimerNoteJeu(int id, int index);
     Joueur? DefinirIdApi(int id, string idApi);
     List<Alerte> Alertes();
     /// <summary>Met à jour une fiche suivie depuis les données réelles (club, âge, forme, saisons).</summary>

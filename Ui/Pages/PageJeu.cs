@@ -53,7 +53,7 @@ public sealed class PageJeu : PageBase
 
         Actualiser();
         var sessions = Sessions();
-        Contenu(U.Pile(18, aide, U.Grille("*,*", 18, _etat, capture), _captures, Manuelle(), sessions));
+        Contenu(U.Pile(18, aide, U.Grille("*,*", 18, _etat, capture), _captures, Manuelle(), CarteAnalyseJeu.Construire(), sessions));
         if (_captureImmediate) _ = Dispatcher.BeginInvoke(async () => { try { await CapturerEcran(); } catch (Exception ex) { Notif.Erreur(ex.Message); } });
         return Task.CompletedTask;
     }
