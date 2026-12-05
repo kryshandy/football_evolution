@@ -26,6 +26,12 @@ public static class ServiceMonde
 
     public static bool EnCours => _unSeul.CurrentCount == 0;
 
+    /// <summary>Message de fin quand rien n'a changé (non notifié lors d'une vérification automatique).</summary>
+    public const string MessageAJour = "Données déjà à jour.";
+
+    /// <summary>Vrai si le dernier import a été lancé automatiquement (démarrage, vérification périodique) : l'interface reste discrète.</summary>
+    public static bool Silencieux { get; private set; }
+
     public static object Etat()
     {
         var meta = Base.Meta();
@@ -56,9 +62,10 @@ public static class ServiceMonde
     }
 
     /// <summary>Lance l'import en arrière-plan. Retourne false si un import tourne déjà.</summary>
-    public static bool Demarrer(string? dossierLocal, IDepot depot)
+    public static bool Demarrer(string? dossierLocal, IDepot depot, bool silencieux = false)
     {
         if (!_unSeul.Wait(0)) return false;
+        Silencieux = silencieux;
         lock (_verrou) { _derniereErreur = ""; _progression = new ProgressionImport("demarrage", 0, "Préparation…"); }
         _ = Task.Run(async () =>
         {
@@ -100,16 +107,19 @@ public static class ServiceMonde
                 .Any(f => File.GetLastWriteTimeUtc(f) > File.GetLastWriteTimeUtc(Base.Chemin));
             if (!change && Base.Existe && !sourcesPlusRecentes)
             {
-                p?.Report(new ProgressionImport("termine", 100, "Données déjà à jour."));
                 lock (_verrou) _dernierImport = DateTime.Now;
+                ServiceAlertes.TraiterImport(Base, depot, remplacer: false);
+                p?.Report(new ProgressionImport("termine", 100, MessageAJour));
                 return null;
             }
         }
         var stats = ImportMonde.Construire(dossier, Base.Chemin, source, p, ct);
         lock (_verrou) _dernierImport = DateTime.Now;
         int synchro = SynchroniserSuivis(depot);
+        var alertes = ServiceAlertes.TraiterImport(Base, depot);
         p?.Report(new ProgressionImport("termine", 100,
-            $"{stats.Joueurs:N0} joueurs réels, {stats.Apparitions:N0} matchs analysés · {synchro} fiche(s) suivie(s) synchronisée(s)."));
+            $"{stats.Joueurs:N0} joueurs réels, {stats.Apparitions:N0} matchs analysés · {synchro} fiche(s) suivie(s) synchronisée(s)" +
+            (alertes.NouvellesAlertes > 0 ? $" · {alertes.NouvellesAlertes} nouvelle(s) alerte(s)." : ".")));
         return stats;
     }
 
@@ -121,7 +131,7 @@ public static class ServiceMonde
         var meta = Base.Meta();
         if (DateTime.TryParse(meta.GetValueOrDefault("date_import", ""), CultureInfo.InvariantCulture, DateTimeStyles.None, out var d)
             && DateTime.Now - d < TimeSpan.FromDays(jours)) return;
-        Demarrer(null, depot);
+        Demarrer(null, depot, silencieux: true);
     }
 
     public const string PrefixeId = "tm:";

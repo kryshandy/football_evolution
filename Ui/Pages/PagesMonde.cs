@@ -304,6 +304,7 @@ public sealed class PageFicheMonde : PageBase
                     Notif.Info(j.Nom + " est suivi : sa carrière et sa forme seront mises à jour à chaque actualisation.", "Ouvrir", () => Shell.Aller(() => new PageFicheJoueur(suivi.Id)));
                     Shell.Recharger();
                 }, "BoutonPrimaire", Ic.Etoile),
+            VuesHistorique.BoutonAlerte(_id, j.Nom),
             string.IsNullOrEmpty(fiche.Url) ? null : U.Bouton("Voir la source", () => U.OuvrirUrl(fiche.Url), "", Ic.Lien));
 
         var entete = U.Carte(U.Grille("Auto,*,Auto", 24,
@@ -365,7 +366,7 @@ public sealed class PageFicheMonde : PageBase
                 Tableau.Txt((int)a.rouges > 0 ? "Rouge" : (int)a.jaunes > 0 ? "Jaune" : "—", (int)a.rouges > 0 ? "Danger" : (int)a.jaunes > 0 ? "Attention" : "Texte2"));
         var matchs = U.Carte(U.Pile(10, U.Section("Derniers matchs"), tm.Nombre > 0 ? tm : U.Sous("Aucun match récent dans les données.")));
 
-        Contenu(U.Pile(18, entete, U.Grille("*,1.4*", 18, forme, valeur), carteSaisons, matchs));
+        Contenu(U.Pile(18, entete, U.Grille("*,1.4*", 18, forme, valeur), VuesHistorique.CarteHistorique(_id), carteSaisons, matchs));
     }
 
     private static string Monde_Lisible(string s) => ImportMonde.Lisible(s);

@@ -137,6 +137,9 @@ public sealed class PageParametres : PageBase
             v => Config.Enregistrer(new ParametresEntree(MondeActualisationAutoJours: int.Parse(v, CultureInfo.InvariantCulture))), 220);
         var observatoire = Bloc("Observatoire mondial", "Données ouvertes transfermarkt-datasets (CC0), stockées en local dans une base SQLite.",
             U.Etiquette("Vérifier les nouvelles données", auto),
+            U.Interrupteur("Vérifier aussi toutes les 6 h pendant que ScoutLink est ouvert (silencieux)", Config.MondeVerificationPeriodique,
+                v => { Config.Enregistrer(new ParametresEntree(MondeVerificationPeriodique: v)); Shell.Recharger(); }),
+            U.Sous(VuesHistorique.TexteProchaineVerification()),
             U.Sous(meta.TryGetValue("date_import", out var di) ? $"Dernier import : {di} · données au {meta.GetValueOrDefault("date_reference")} · {meta.GetValueOrDefault("joueurs")} joueurs" : "Aucune donnée importée."),
             U.Ligne(10,
                 U.Bouton("Actualiser maintenant", () => { if (ServiceMonde.Demarrer(null, Shell.Depot)) { Shell.MajPuces(); Notif.Info("Actualisation lancée."); } else Notif.Attention("Déjà en cours."); }, "", Ic.Actualiser),

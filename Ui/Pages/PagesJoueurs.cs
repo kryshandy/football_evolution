@@ -300,6 +300,7 @@ public sealed class PageFicheJoueur : PageBase
                 Shell.Recharger();
             }, "", Ic.Actualiser).Bulle("Met à jour club, âge, forme, valeur et saisons depuis l'Observatoire") : null,
             idMonde is long im2 ? U.Bouton("Fiche Observatoire", () => Shell.Aller(() => new PageFicheMonde(im2)), "", Ic.Monde) : null,
+            idMonde is long im3 ? VuesHistorique.BoutonAlerte(im3, j.Nom) : null,
             U.BoutonAsync("Importer API-Football", () => ImporterApi(j), "", Ic.Telecharger).Bulle("Saisons détaillées (clé API-Football requise)"),
             U.BoutonAsync("ID API", async () =>
             {
@@ -430,7 +431,7 @@ public sealed class PageFicheJoueur : PageBase
             U.Bouton("Ouvrir le mode jeu", () => Shell.Aller(() => new PageJeu()), "", Ic.Manette).Gauche()));
 
         Contenu(U.Pile(18, entete,
-            U.Grille("*,1.5*", 18, U.Pile(18, notes, style), U.Pile(18, evolution, saisons)),
+            U.Grille("*,1.5*", 18, U.Pile(18, notes, style), U.Pile(18, evolution, idMonde is long ih ? VuesHistorique.CarteHistorique(ih) : null, saisons)),
             commentaires));
         return Task.CompletedTask;
     }
