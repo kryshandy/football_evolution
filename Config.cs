@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 
 /// <summary>Paramètres généraux, modifiables sans recompiler.</summary>
 public static class Config
@@ -33,7 +33,7 @@ public static class Config
     public static bool MondeVerificationPeriodique { get; private set; } = true;
     /// <summary>Force des clubs (ClubElo) dans l'indice de forme et les pages clubs.</summary>
     public static bool MondeClubElo { get; private set; } = true;
-    public static bool JeuSurveillanceActive { get; private set; } = true;
+    public static bool JeuSurveillanceActive { get; private set; } // désactivée par défaut : activée par l'utilisateur
     public static bool JeuEnregistrementAuto { get; private set; }
     public static int JeuConfianceMin { get; private set; } = 60;
     /// <summary>Méthode de capture des fenêtres de jeu : auto, wgc, printwindow ou ecran (voir CaptureFenetre).</summary>

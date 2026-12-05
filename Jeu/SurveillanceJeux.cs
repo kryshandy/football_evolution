@@ -1,10 +1,10 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 
 /// <summary>Jeu de football détecté en cours d'exécution.</summary>
 public sealed record JeuDetecte(string Exe, string Nom, int Pid, DateTime Depuis);
 
 /// <summary>
-/// Détecte le lancement d'un jeu de football par simple ÉNUMÉRATION des processus (toutes les 3 s).
+/// Détecte le lancement d'un jeu de football par simple ÉNUMÉRATION des processus (toutes les 10 s, et seulement si l'utilisateur l'a activée).
 /// Aucun droit administrateur, aucune ouverture de handle sur le jeu, aucune lecture mémoire :
 /// c'est l'énumération standard qu'effectuent tous les lanceurs, compatible avec les anti-triche.
 /// </summary>
@@ -26,7 +26,7 @@ public sealed class SurveillanceJeux : IDisposable
     {
         _exesConnus = exesConnus;
         _lister = lister ?? ListerProcessus;
-        _minuteur = new System.Threading.Timer(_ => Verifier(), null, demarrer ? TimeSpan.FromSeconds(2) : Timeout.InfiniteTimeSpan, demarrer ? TimeSpan.FromSeconds(3) : Timeout.InfiniteTimeSpan);
+        _minuteur = new System.Threading.Timer(_ => Verifier(), null, demarrer ? TimeSpan.FromSeconds(2) : Timeout.InfiniteTimeSpan, demarrer ? TimeSpan.FromSeconds(10) : Timeout.InfiniteTimeSpan);
     }
 
     public static string NomLisible(string exe) => exe.ToUpperInvariant() switch

@@ -29,6 +29,7 @@ public sealed class FenetrePrincipale : Window, IDisposable
     private readonly Border _puceJeu = new();
     private readonly Border _compteurAlertes = new() { Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
     private bool _ballonAlertes;
+    private readonly List<RegisteredWaitHandle> _attentes = new();
     private readonly Stack<Func<PageBase>> _historique = new();
     private Func<PageBase>? _fabriqueCourante;
     private PageBase? _page;
@@ -318,7 +319,7 @@ public sealed class FenetrePrincipale : Window, IDisposable
         ServiceJeu.Notifier = (titre, msg) => Dispatcher.BeginInvoke(() =>
         {
             if (IsActive) Notif.Info(titre + " — " + msg);
-            else _barre?.ShowBalloonTip(4000, titre, msg, Forms.ToolTipIcon.Info);
+            else if (_barre != null) { _ballonAlertes = false; _barre.ShowBalloonTip(4000, titre, msg, Forms.ToolTipIcon.Info); }
         });
 
         AppliquerSurveillance();
@@ -340,7 +341,11 @@ public sealed class FenetrePrincipale : Window, IDisposable
 
     /// <summary>Laisse la première page se charger avant de lancer la visite.</summary>
     public void LancerVisiteDifferee() =>
-        Dispatcher.BeginInvoke(async () => { await Task.Delay(700); Afficher(); Visite.Demarrer(); }, DispatcherPriority.ApplicationIdle);
+        _ = Dispatcher.InvokeAsync(async () =>
+        {
+            try { await Task.Delay(700); Afficher(); Visite.Demarrer(); }
+            catch (Exception ex) { Journal.Erreur("Visite guidée", ex); Visite.Terminer(); }
+        }, DispatcherPriority.ApplicationIdle);
 
     /// <summary>Alertes de l'Observatoire : compteur du menu, notifications, historique initial et vérification périodique.</summary>
     private void DemarrerAlertes()
@@ -352,7 +357,10 @@ public sealed class FenetrePrincipale : Window, IDisposable
         });
         ServiceAlertes.Change += () => Dispatcher.BeginInvoke(MajCompteurAlertes);
         if (_barre != null)
+        {
             _barre.BalloonTipClicked += (_, _) => { if (_ballonAlertes) { _ballonAlertes = false; Afficher(); Aller(() => new PageAlertes()); } };
+            _barre.BalloonTipClosed += (_, _) => _ballonAlertes = false;
+        }
         MajCompteurAlertes();
         ServiceAlertes.DemarrerArrierePlan(Depot);
     }
@@ -361,7 +369,7 @@ public sealed class FenetrePrincipale : Window, IDisposable
     {
         int n;
         try { n = ServiceAlertes.NonLues(); }
-        catch (IOException ex) { Journal.Erreur("Compteur d'alertes", ex); n = 0; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Journal.Erreur("Compteur d'alertes", ex); n = 0; }
         _compteurAlertes.Child = n > 0 ? U.Pastille(n > 99 ? "99+" : n.ToString(System.Globalization.CultureInfo.InvariantCulture), "Danger") : null;
         _compteurAlertes.Visibility = n > 0 ? Visibility.Visible : Visibility.Collapsed;
         if (_nav.TryGetValue("alertes", out var r)) System.Windows.Automation.AutomationProperties.SetName(r, n > 0 ? $"Alertes, {n} non lue(s)" : "Alertes");
@@ -383,6 +391,7 @@ public sealed class FenetrePrincipale : Window, IDisposable
             s.JeuDemarre += j => Dispatcher.BeginInvoke(() =>
             {
                 MajPuces();
+                _ballonAlertes = false;
                 _barre?.ShowBalloonTip(5000, j.Nom + " détecté", "Sur l'écran de statistiques de fin de match, appuyez sur " + ServiceJeu.Raccourci + " pour l'analyser.", Forms.ToolTipIcon.Info);
             });
             s.JeuArrete += _ => Dispatcher.BeginInvoke(MajPuces);
@@ -392,15 +401,12 @@ public sealed class FenetrePrincipale : Window, IDisposable
 
     private void BrancherSysteme()
     {
-        // Instance unique : une seconde instance diffuse un message pour nous réafficher.
-        uint msgAfficher = Program.RegisterWindowMessage(Program.MessageAfficher);
-        uint msgVisite = Program.RegisterWindowMessage(Program.MessageVisite);
-        HwndSource.FromHwnd(new WindowInteropHelper(this).Handle)?.AddHook((IntPtr h, int msg, IntPtr w, IntPtr l, ref bool traite) =>
-        {
-            if (msg == msgAfficher) { Afficher(); traite = true; }
-            else if (msg == msgVisite) { Afficher(); if (!Visite.Active) LancerVisiteDifferee(); traite = true; }
-            return IntPtr.Zero;
-        });
+        // Instance unique : une seconde instance déclenche un signal nommé pour nous réafficher.
+        if (Program.SignalAfficher != null)
+            _attentes.Add(ThreadPool.RegisterWaitForSingleObject(Program.SignalAfficher, (_, _) => Dispatcher.BeginInvoke(Afficher), null, Timeout.Infinite, false));
+        if (Program.SignalVisite != null)
+            _attentes.Add(ThreadPool.RegisterWaitForSingleObject(Program.SignalVisite,
+                (_, _) => Dispatcher.BeginInvoke(() => { Afficher(); if (!Visite.Active) LancerVisiteDifferee(); }), null, Timeout.Infinite, false));
 
         _barre = new Forms.NotifyIcon { Text = "ScoutLink", Visible = true, ContextMenuStrip = new Forms.ContextMenuStrip() };
         try { _barre.Icon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath ?? "") ?? System.Drawing.SystemIcons.Application; }
@@ -411,7 +417,7 @@ public sealed class FenetrePrincipale : Window, IDisposable
         _barre.ContextMenuStrip.Items.Add("-");
         _barre.ContextMenuStrip.Items.Add("Quitter", null, (_, _) => Quitter());
         _barre.DoubleClick += (_, _) => Afficher();
-        _barre.BalloonTipClicked += (_, _) => { Afficher(); if (ServiceJeu.Surveillance?.Actuel != null) Aller(() => new PageJeu()); };
+        _barre.BalloonTipClicked += (_, _) => { if (_ballonAlertes) return; Afficher(); if (ServiceJeu.Surveillance?.Actuel != null) Aller(() => new PageJeu()); };
 
         _raccourci = new RaccourciGlobal(Forms.Keys.S, ctrl: true, shift: true);
         _raccourci.Presse += ServiceJeu.CaptureRaccourci;
@@ -441,6 +447,8 @@ public sealed class FenetrePrincipale : Window, IDisposable
     private void Liberer()
     {
         Theme.Change -= AppliquerBarreTitre;
+        foreach (var a in _attentes) a.Unregister(null);
+        _attentes.Clear();
         ServiceAlertes.Arreter();
         _raccourci?.Dispose();
         _voix?.Dispose();

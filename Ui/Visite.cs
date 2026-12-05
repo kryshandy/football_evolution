@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -167,7 +167,9 @@ public static class Visite
 
     private static void Redessiner(object? sender, SizeChangedEventArgs e)
     {
-        if (Active && _index < _etapes.Count) Afficher(_etapes[_index], _cible);
+        if (!Active || _index >= _etapes.Count) return;
+        try { Afficher(_etapes[_index], _cible); }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { Journal.Erreur("Visite guidée (redimensionnement)", ex); Terminer(); }
     }
 
     /// <summary>Cherche un élément visible portant ce repère dans l'arbre visuel.</summary>
@@ -204,6 +206,8 @@ public static class Visite
             catch (InvalidOperationException) { /* élément détaché pendant la navigation */ }
         }
 
+        // La bulle est construite avant d'effacer la couche : une erreur laisse l'étape précédente intacte.
+        var bulle = Bulle(etape);
         Couche.Children.Clear();
         // Fond transparent : bloque les clics sur l'application pendant la visite.
         Couche.Background = Brushes.Transparent;
@@ -227,7 +231,6 @@ public static class Visite
             Couche.Children.Add(cadre);
         }
 
-        var bulle = Bulle(etape);
         bulle.Measure(new Size(420, double.PositiveInfinity));
         var taille = bulle.DesiredSize;
         var pos = Placer(zone, taille, w, h);

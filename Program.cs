@@ -1,21 +1,17 @@
-using System.Runtime.InteropServices;
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Threading;
 using ScoutLink.Ui;
 
 public static class Program
 {
-    internal const string MessageAfficher = "ScoutLink.AfficherFenetre";
-    internal const string MessageVisite = "ScoutLink.VisiteGuidee";
     internal const string NomMutex = @"Local\ScoutLink_Instance";
 
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-    internal static extern uint RegisterWindowMessage(string lpString);
-
-    [DllImport("user32.dll")]
-    private static extern bool PostMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
-
-    private static readonly IntPtr HwndBroadcast = new(0xffff);
+    /// <summary>
+    /// Signaux nommés (session courante uniquement) qu'une seconde instance déclenche pour réafficher la fenêtre
+    /// ou lancer la visite : aucun message diffusé à toutes les fenêtres du système.
+    /// </summary>
+    internal static EventWaitHandle? SignalAfficher { get; private set; }
+    internal static EventWaitHandle? SignalVisite { get; private set; }
 
     /// <summary>Arguments de la ligne de commande : --visite (visite guidée), --reduit (démarrage dans la zone de notification).</summary>
     public static IReadOnlyList<string> Arguments { get; private set; } = Array.Empty<string>();
@@ -37,18 +33,27 @@ public static class Program
     public static void Main(string[] args)
     {
         Arguments = args;
+        AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+        {
+            try { Journal.Erreur("Exception fatale" + (e.IsTerminating ? " (arrêt)" : ""), e.ExceptionObject as Exception ?? new InvalidOperationException(e.ExceptionObject?.ToString())); }
+            catch (Exception) { /* le journal lui-même est inaccessible : rien de plus à faire */ }
+        };
         // Nom fixe (indépendant de la version) : l'installateur peut ainsi fermer proprement
         // n'importe quelle version en cours d'exécution avant une mise à jour.
         using var mutex = new Mutex(false, NomMutexPourDonnees());
         bool premiereInstance;
         try { premiereInstance = mutex.WaitOne(Option("--redemarrage") ? TimeSpan.FromSeconds(15) : TimeSpan.Zero); }
         catch (AbandonedMutexException) { premiereInstance = true; } // l'instance précédente s'est arrêtée brutalement
+        string nom = NomMutexPourDonnees();
         if (!premiereInstance)
         {
-            // Une instance tourne déjà : on lui demande de se réafficher.
-            PostMessage(HwndBroadcast, RegisterWindowMessage(Option("--visite") ? MessageVisite : MessageAfficher), IntPtr.Zero, IntPtr.Zero);
+            // Une instance tourne déjà : on lui demande de se réafficher (ou de lancer la visite).
+            if (EventWaitHandle.TryOpenExisting(nom + (Option("--visite") ? "_Visite" : "_Afficher"), out var signal))
+                using (signal) signal.Set();
             return;
         }
+        SignalAfficher = new EventWaitHandle(false, EventResetMode.AutoReset, nom + "_Afficher");
+        SignalVisite = new EventWaitHandle(false, EventResetMode.AutoReset, nom + "_Visite");
 
         L.Initialiser(Preferences.Lire("langue"));
         Journal.Info("Démarrage de ScoutLink " + Config.Version + " (interface native WPF)");

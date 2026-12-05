@@ -13,16 +13,13 @@ using Windows.Graphics.Imaging;
 /// <c>D3D11CreateDevice</c>, pool de trames « free-threaded », puis copie de la première trame vers un bitmap.
 /// C'est la méthode fiable pour les jeux accélérés GPU, là où PrintWindow renvoie souvent une image noire.
 /// Aucun hook, aucune injection, aucun accès à la mémoire du jeu : c'est le compositeur (DWM) qui fournit l'image.
-/// Sur Windows 11, la bordure jaune de capture est désactivée quand le système l'autorise.
+/// La bordure jaune de capture affichée par Windows est volontairement conservée : l'utilisateur voit toujours qu'une capture a lieu.
 /// </summary>
 public static class CaptureGraphique
 {
     private static readonly Guid IidCaptureItemInterop = new("3628E81B-3CAC-4C60-B7F4-23CE0E0C3356");
     private static readonly Guid IidCaptureItem = new("79C3F95B-31F7-4EC2-A464-632EF5D30760");
     private static readonly Guid IidSession2 = new("2C39AE40-7D2E-5044-804E-8B6799D4CF9E"); // IsCursorCaptureEnabled (2004+)
-    private static readonly Guid IidSession3 = new("F2CDD966-22AE-5EA1-9596-3A289344C3BE"); // IsBorderRequired (Windows 11)
-    private static readonly Guid IidAccesStatics = new("743ED370-06EC-5040-A58A-901F0F757095"); // GraphicsCaptureAccess
-    private static readonly Guid IidAsyncInfo = new("00000036-0000-0000-C000-000000000046");
     private static readonly Guid IidDxgiDevice = new("54EC77FA-1377-44E6-8C32-88FD5F44C84C");
 
     private const int D3D_DRIVER_TYPE_HARDWARE = 1, D3D_DRIVER_TYPE_WARP = 5;
@@ -44,17 +41,18 @@ public static class CaptureGraphique
     [DllImport("combase.dll", ExactSpelling = true)]
     private static extern int WindowsDeleteString(IntPtr hstring);
 
-    // Méthodes COM appelées par leur rang dans la table virtuelle (IUnknown = 3 entrées, IInspectable = 6).
-    [UnmanagedFunctionPointer(CallingConvention.StdCall)]
-    private delegate int FnCreerPourFenetre(IntPtr self, IntPtr hwnd, ref Guid iid, out IntPtr resultat);
+    /// <summary>Interface d'interopérabilité documentée (windows.graphics.capture.interop.h), déclarée de façon typée.</summary>
+    [ComImport, Guid("3628E81B-3CAC-4C60-B7F4-23CE0E0C3356"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IGraphicsCaptureItemInterop
+    {
+        [PreserveSig] int CreateForWindow(IntPtr hwnd, ref Guid iid, out IntPtr resultat);
+        [PreserveSig] int CreateForMonitor(IntPtr hmonitor, ref Guid iid, out IntPtr resultat);
+    }
+
+    // IGraphicsCaptureSession2 dérive d'IInspectable, non pris en charge par [ComImport] sous .NET moderne :
+    // son unique accesseur en écriture (rang 7 = IInspectable 6 + get_IsCursorCaptureEnabled) est appelé par la table virtuelle.
     [UnmanagedFunctionPointer(CallingConvention.StdCall)]
     private delegate int FnEcrireBooleen(IntPtr self, byte valeur);
-    [UnmanagedFunctionPointer(CallingConvention.StdCall)]
-    private delegate int FnDemanderAcces(IntPtr self, int type, out IntPtr operation);
-    [UnmanagedFunctionPointer(CallingConvention.StdCall)]
-    private delegate int FnLireEntier(IntPtr self, out int valeur);
-
-    private static int _bordureAutorisee = -1; // -1 : inconnu, 0 : non, 1 : oui
 
     /// <summary>Vrai si l'API est utilisable sur ce système (Windows 10 1903 ou plus récent).</summary>
     public static bool Disponible
@@ -97,7 +95,8 @@ public static class CaptureGraphique
                 if (trame != null)
                 {
                     var contenu = trame.ContentSize;
-                    return CopierTrame(trame.Surface, Math.Min(contenu.Width, taille.Width), Math.Min(contenu.Height, taille.Height));
+                    using var surface = trame.Surface;
+                    return CopierTrame(surface, Math.Min(contenu.Width, taille.Width), Math.Min(contenu.Height, taille.Height));
                 }
                 if (Environment.TickCount64 > limite) throw new TimeoutException("Aucune image reçue de Windows.Graphics.Capture.");
                 Thread.Sleep(10);
@@ -139,60 +138,30 @@ public static class CaptureGraphique
         try
         {
             fabrique = Fabrique("Windows.Graphics.Capture.GraphicsCaptureItem", IidCaptureItemInterop);
-            Guid iid = IidCaptureItem;
-            Marshal.ThrowExceptionForHR(Methode<FnCreerPourFenetre>(fabrique, 3)(fabrique, hwnd, ref iid, out brut));
-            return GraphicsCaptureItem.FromAbi(brut);
+            var interop = (IGraphicsCaptureItemInterop)Marshal.GetObjectForIUnknown(fabrique);
+            try
+            {
+                Guid iid = IidCaptureItem;
+                Marshal.ThrowExceptionForHR(interop.CreateForWindow(hwnd, ref iid, out brut));
+                return GraphicsCaptureItem.FromAbi(brut);
+            }
+            finally { Marshal.ReleaseComObject(interop); }
         }
         finally { Liberer(brut); Liberer(fabrique); }
     }
 
-    /// <summary>Curseur masqué et bordure jaune désactivée lorsque le système le permet (sinon : bordure acceptée).</summary>
+    /// <summary>Curseur masqué (Windows 10 2004+). La bordure de capture reste affichée.</summary>
     private static void Configurer(GraphicsCaptureSession session)
     {
         IntPtr natif = ((WinRT.IWinRTObject)session).NativeObject.ThisPtr;
         EcrireBooleen(natif, IidSession2, false); // IsCursorCaptureEnabled = false
-        if (BordureDesactivable()) EcrireBooleen(natif, IidSession3, false); // IsBorderRequired = false
-    }
+   }
 
     private static bool EcrireBooleen(IntPtr objet, Guid iid, bool valeur)
     {
         if (Marshal.QueryInterface(objet, in iid, out IntPtr itf) < 0 || itf == IntPtr.Zero) return false; // interface absente (Windows plus ancien)
         try { return Methode<FnEcrireBooleen>(itf, 7)(itf, valeur ? (byte)1 : (byte)0) >= 0; }
         finally { Marshal.Release(itf); }
-    }
-
-    /// <summary>
-    /// Windows 11 : <c>GraphicsCaptureAccess.RequestAccessAsync(Borderless)</c>, une seule fois par exécution.
-    /// L'opération asynchrone est suivie par sondage d'IAsyncInfo (2 s au plus) pour rester synchrone.
-    /// </summary>
-    private static bool BordureDesactivable()
-    {
-        if (_bordureAutorisee >= 0) return _bordureAutorisee == 1;
-        bool autorise = false;
-        IntPtr statics = IntPtr.Zero, operation = IntPtr.Zero, info = IntPtr.Zero;
-        try
-        {
-            if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 20348)) return false;
-            statics = Fabrique("Windows.Graphics.Capture.GraphicsCaptureAccess", IidAccesStatics);
-            if (Methode<FnDemanderAcces>(statics, 6)(statics, 0 /* Borderless */, out operation) < 0 || operation == IntPtr.Zero) return false;
-            Guid iidInfo = IidAsyncInfo;
-            Marshal.ThrowExceptionForHR(Marshal.QueryInterface(operation, in iidInfo, out info));
-            var limite = Environment.TickCount64 + 2000;
-            int etat = 0;
-            while (Methode<FnLireEntier>(info, 7)(info, out etat) >= 0 && etat == 0 /* Started */ && Environment.TickCount64 < limite) Thread.Sleep(10);
-            if (etat == 1 /* Completed */ && Methode<FnLireEntier>(operation, 8)(operation, out int statut) >= 0)
-                autorise = statut == 4; // AppCapabilityAccessStatus.Allowed
-        }
-        catch (Exception ex) when (ex is COMException or InvalidCastException or EntryPointNotFoundException)
-        {
-            autorise = false;
-        }
-        finally
-        {
-            Liberer(info); Liberer(operation); Liberer(statics);
-            _bordureAutorisee = autorise ? 1 : 0;
-        }
-        return autorise;
     }
 
     // ------------------------------------------------------------------ copie de la trame

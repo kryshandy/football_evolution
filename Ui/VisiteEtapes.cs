@@ -1,4 +1,4 @@
-using ScoutLink.Ui.Pages;
+﻿using ScoutLink.Ui.Pages;
 
 namespace ScoutLink.Ui;
 
@@ -19,8 +19,12 @@ public static class VisiteEtapes
 
     private static bool Donnees() => ServiceMonde.Base.Existe;
 
+    // Calculé une seule fois par visite (Liste() est rappelée à chaque démarrage) : évite une requête SQLite par étape.
+    private static Lazy<long?> _vedette = new(Vedette);
+    private static long? JoueurVedette() => _vedette.Value;
+
     /// <summary>Meilleur joueur actuel de l'Observatoire (pour montrer une vraie fiche).</summary>
-    private static long? JoueurVedette()
+    private static long? Vedette()
     {
         if (!Donnees()) return null;
         try { return ServiceMonde.Base.Classement(new FiltreMonde(Taille: 1, Tri: "forme", MinutesMin: 300)).Lignes.FirstOrDefault()?.Id; }
@@ -30,7 +34,13 @@ public static class VisiteEtapes
     private static int? JoueurSuivi() =>
         FenetrePrincipale.Instance?.Depot.Tous().OrderByDescending(j => j.Suivi).FirstOrDefault()?.Id;
 
-    public static IReadOnlyList<EtapeVisite> Liste() => new List<EtapeVisite>
+    public static IReadOnlyList<EtapeVisite> Liste()
+    {
+        _vedette = new Lazy<long?>(Vedette);
+        return Construire();
+    }
+
+    private static List<EtapeVisite> Construire() => new()
     {
         // ------------------------------------------------------------------ Bienvenue
         new(Bienvenue, "Bienvenue dans ScoutLink",
