@@ -4,7 +4,7 @@ using System.Drawing.Imaging;
 using Windows.Globalization;
 using Windows.Graphics.Imaging;
 using Windows.Media.Ocr;
-using Windows.Storage.Streams;
+using System.Runtime.InteropServices.WindowsRuntime;
 
 /// <summary>Mot reconnu par OCR, avec sa position approximative dans l'image.</summary>
 public sealed record MotOcr(string Texte, float X, float Y, float Largeur, float Hauteur)
@@ -117,7 +117,36 @@ public static class OcrEcran
                 "Aucun moteur OCR Windows n'est installé. Ajoutez une langue d'OCR dans les paramètres Windows (Langue et région).");
 
         using var redimensionnee = LimiterTaille(image, (int)OcrEngine.MaxImageDimension);
-        using var software = await VersSoftwareBitmapAsync(redimensionnee, ct).ConfigureAwait(false);
+        using var software = VersSoftwareBitmap(redimensionnee);
+        return await ReconnaitreAsync(moteur, software, redimensionnee.Width, redimensionnee.Height, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>Lit une image en niveaux de gris déjà prétraitée (voir <see cref="PretraitementImage"/>).</summary>
+    public static async Task<ResultatOcr> LireAsync(ImageGrise image, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(image);
+        var moteur = CreerMoteur() ?? throw new InvalidOperationException(
+            "Aucun moteur OCR Windows n'est installé. Ajoutez une langue d'OCR dans les paramètres Windows (Langue et région).");
+        int max = DimensionMax;
+        if (max > 0 && (image.Largeur > max || image.Hauteur > max))
+            image = PretraitementImage.Redimensionner(image, Math.Min((double)max / image.Largeur, (double)max / image.Hauteur));
+        using var software = SoftwareBitmap.CreateCopyFromBuffer(
+            PretraitementImage.VersBgra(image).AsBuffer(), BitmapPixelFormat.Bgra8, image.Largeur, image.Hauteur, BitmapAlphaMode.Premultiplied);
+        return await ReconnaitreAsync(moteur, software, image.Largeur, image.Hauteur, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>Dimension maximale acceptée par le moteur OCR (10 000 px en général).</summary>
+    public static int DimensionMax
+    {
+        get
+        {
+            try { return (int)OcrEngine.MaxImageDimension; }
+            catch { return 4096; }
+        }
+    }
+
+    private static async Task<ResultatOcr> ReconnaitreAsync(OcrEngine moteur, SoftwareBitmap software, int largeur, int hauteur, CancellationToken ct)
+    {
         var resultat = await moteur.RecognizeAsync(software).AsTask(ct).ConfigureAwait(false);
 
         var lignes = new List<LigneOcr>();
@@ -135,7 +164,7 @@ public static class OcrEcran
             lignes.Add(new LigneOcr(ligne.Text ?? "", mots, x, y, droite - x, bas - y));
         }
 
-        return new ResultatOcr(resultat.Text ?? "", lignes, redimensionnee.Width, redimensionnee.Height);
+        return new ResultatOcr(resultat.Text ?? "", lignes, largeur, hauteur);
     }
 
     private static OcrEngine? CreerMoteur()
@@ -172,26 +201,20 @@ public static class OcrEcran
         return reduite;
     }
 
-    private static async Task<SoftwareBitmap> VersSoftwareBitmapAsync(Bitmap image, CancellationToken ct)
+    /// <summary>Copie directe des pixels BGRA (sans encodage PNG intermédiaire, bien plus rapide).</summary>
+    private static SoftwareBitmap VersSoftwareBitmap(Bitmap image)
     {
-        using var memoire = new MemoryStream();
-        image.Save(memoire, ImageFormat.Png);
-        byte[] octets = memoire.ToArray();
-
-        using var flux = new InMemoryRandomAccessStream();
-        using (var writer = new DataWriter(flux.GetOutputStreamAt(0)))
+        var donnees = image.LockBits(new Rectangle(0, 0, image.Width, image.Height), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+        try
         {
-            writer.WriteBytes(octets);
-            await writer.StoreAsync().AsTask(ct).ConfigureAwait(false);
-            await writer.FlushAsync().AsTask(ct).ConfigureAwait(false);
-            writer.DetachStream();
+            int octetsLigne = image.Width * 4;
+            byte[] pixels = new byte[octetsLigne * image.Height];
+            for (int y = 0; y < image.Height; y++)
+                System.Runtime.InteropServices.Marshal.Copy(donnees.Scan0 + y * donnees.Stride, pixels, y * octetsLigne, octetsLigne);
+            // Les captures sont opaques : on force l'alpha pour qu'aucun pixel ne soit lu comme transparent.
+            for (int i = 3; i < pixels.Length; i += 4) pixels[i] = 255;
+            return SoftwareBitmap.CreateCopyFromBuffer(pixels.AsBuffer(), BitmapPixelFormat.Bgra8, image.Width, image.Height, BitmapAlphaMode.Premultiplied);
         }
-
-        flux.Seek(0);
-        var decodeur = await BitmapDecoder.CreateAsync(flux).AsTask(ct).ConfigureAwait(false);
-        return await decodeur
-            .GetSoftwareBitmapAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied)
-            .AsTask(ct)
-            .ConfigureAwait(false);
+        finally { image.UnlockBits(donnees); }
     }
 }

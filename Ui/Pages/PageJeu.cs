@@ -101,13 +101,15 @@ public sealed class PageJeu : PageBase
         var avert = a.Avertissements.Count > 0 ? U.T("⚠ " + string.Join(" · ", a.Avertissements), Theme.TailleSm, null, "Attention") : null;
         var corps = U.Grille("Auto,*", 18,
             new Radar(Axes, new (string, IReadOnlyList<double>)[] { ("Accent", PageFicheJoueur.ValeursStyle(a.Indicateurs)) }, 210),
-            U.Pile(10, U.T(StyleJeuEvaluator.Resume(a.Indicateurs), Theme.TailleMd), stats, avert,
-                c.Enregistree ? null : U.Bouton("Valider et enregistrer…", () => Enregistrer(a.Indicateurs, c.Jeu, c.Origine == "raccourci" ? "PC" : "Console/Mobile", a.Confiance, c.Id), "BoutonPrimaire", Ic.Valider).Gauche()));
+            U.Pile(10, U.T(StyleJeuEvaluator.Resume(a.Indicateurs), Theme.TailleMd), stats, avert, DialogueCorrectionStats.Alertes(a.Incoherences, a.Corrections),
+                c.Enregistree ? null : U.Ligne(8,
+                    U.Bouton("Valider et enregistrer…", () => Enregistrer(a.Indicateurs, c.Jeu, c.Origine == "raccourci" ? "PC" : "Console/Mobile", a.Confiance, c.Id, a.Incoherences), "BoutonPrimaire", Ic.Valider),
+                    U.Bouton("Corriger les statistiques…", () => DialogueCorrectionStats.Ouvrir(a, n => Enregistrer(n.Indicateurs, c.Jeu, c.Origine == "raccourci" ? "PC" : "Console/Mobile", n.Confiance, c.Id, n.Incoherences)), a.Incoherences.Count > 0 ? "BoutonPrimaire" : "", Ic.Alerte))));
         return U.Carte(U.Pile(12, entete, corps), 16);
     }
 
     /// <summary>Dialogue d'enregistrement : joueur associé, jeu, plateforme, indicateurs modifiables.</summary>
-    private static void Enregistrer(StyleJeu s, string jeu, string plateforme, int? confiance, int? captureId)
+    private static void Enregistrer(StyleJeu s, string jeu, string plateforme, int? confiance, int? captureId, IReadOnlyList<string>? incoherences = null)
     {
         var joueurs = Shell.Depot.Tous().OrderBy(j => j.Nom, StringComparer.CurrentCultureIgnoreCase).ToList();
         var options = new List<U.Choix> { new("0", "Mes matchs (aucun joueur)") };
@@ -120,7 +122,7 @@ public sealed class PageJeu : PageBase
         var commentaire = U.Champ("Commentaire (facultatif)");
         var erreur = U.T("", Theme.TailleSm, null, "Danger");
         var grille = new UniformGridLite(4, Axes.Select((ax, i) => (UIElement)U.Etiquette(ax, champs[i])).ToArray());
-        var corps = U.Pile(12, U.Etiquette("Joueur", joueur), U.Grille("*,*", 12, U.Etiquette("Jeu", champJeu), U.Etiquette("Plateforme", champPf)), grille, U.Etiquette("Commentaire", commentaire), erreur);
+        var corps = U.Pile(12, incoherences is { Count: > 0 } ? DialogueCorrectionStats.Alertes(incoherences) : null, U.Etiquette("Joueur", joueur), U.Grille("*,*", 12, U.Etiquette("Jeu", champJeu), U.Etiquette("Plateforme", champPf)), grille, U.Etiquette("Commentaire", commentaire), erreur);
         Dialogue.Ouvrir("Enregistrer la session de style", corps, new (string, string, Func<bool>)[]
         {
             ("Enregistrer", "BoutonPrimaire", () =>

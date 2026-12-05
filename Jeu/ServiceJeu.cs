@@ -45,27 +45,24 @@ public static class ServiceJeu
     public static void CaptureRaccourci()
     {
         if (Interlocked.Exchange(ref _enCours, 1) == 1) return; // pas de double capture
-        Bitmap? image = null;
-        string jeu;
-        try
-        {
-            var (hwnd, pid) = CaptureFenetre.PremierPlan();
-            var detecte = Surveillance?.Actuel;
-            jeu = detecte != null && detecte.Pid == pid ? detecte.Nom : "Jeu (fenêtre au premier plan)";
-            image = CaptureFenetre.Capturer(hwnd);
-        }
-        catch (Exception ex)
-        {
-            Interlocked.Exchange(ref _enCours, 0);
-            Ajouter(new CaptureJeu(0, Maintenant(), "?", "raccourci", null, 0, false, null, ex.Message));
-            Notifier?.Invoke("Capture impossible", ex.Message);
-            return;
-        }
-        var img = image;
+        // La fenêtre visée est relevée immédiatement ; la capture (Windows.Graphics.Capture peut attendre
+        // une trame) et l'OCR se font en tâche de fond pour ne pas figer l'interface.
+        var (hwnd, pid) = CaptureFenetre.PremierPlan();
+        var detecte = Surveillance?.Actuel;
+        string jeu = detecte != null && detecte.Pid == pid ? detecte.Nom : "Jeu (fenêtre au premier plan)";
         _ = Task.Run(async () =>
         {
-            try { await TraiterAsync(img, jeu, "raccourci", null).ConfigureAwait(false); }
-            finally { img.Dispose(); Interlocked.Exchange(ref _enCours, 0); }
+            Bitmap image;
+            try { image = CaptureFenetre.Capturer(hwnd); }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                Interlocked.Exchange(ref _enCours, 0);
+                Ajouter(new CaptureJeu(0, Maintenant(), "?", "raccourci", null, 0, false, null, ex.Message));
+                Notifier?.Invoke("Capture impossible", ex.Message);
+                return;
+            }
+            try { await TraiterAsync(image, jeu, "raccourci", null).ConfigureAwait(false); }
+            finally { image.Dispose(); Interlocked.Exchange(ref _enCours, 0); }
         });
     }
 
@@ -74,10 +71,11 @@ public static class ServiceJeu
     {
         try
         {
-            var ocr = await OcrEcran.LireAsync(image).ConfigureAwait(false);
-            var analyse = ParseurStatsFifa.Analyser(ocr, cote);
+            // OCR multi-variantes (brute, contraste, Otsu…) + contrôles de cohérence.
+            var analyse = await LectureStatsRobuste.LireAsync(image, cote).ConfigureAwait(false);
             int? sessionId = null;
-            bool auto = Config.JeuEnregistrementAuto && analyse.Ok && analyse.Confiance >= Config.JeuConfianceMin;
+            // Jamais d'enregistrement automatique si des incohérences restent à vérifier.
+            bool auto = Config.JeuEnregistrementAuto && analyse.Ok && analyse.Confiance >= Config.JeuConfianceMin && analyse.Incoherences.Count == 0;
             if (auto)
             {
                 var i = analyse.Indicateurs;
@@ -88,7 +86,8 @@ public static class ServiceJeu
             }
             var c = Ajouter(new CaptureJeu(0, Maintenant(), jeu, origine, analyse, analyse.Confiance, auto, sessionId, null));
             Notifier?.Invoke(auto ? "Statistiques enregistrées" : "Statistiques lues — à valider",
-                $"{jeu} · confiance {analyse.Confiance} %" + (auto ? "" : " · ouvrez ScoutLink › Mode jeu pour valider."));
+                $"{jeu} · confiance {analyse.Confiance} %" + (analyse.Incoherences.Count > 0 ? $" · {analyse.Incoherences.Count} incohérence(s)" : "")
+                + (auto ? "" : " · ouvrez ScoutLink › Mode jeu pour valider."));
             return c;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)

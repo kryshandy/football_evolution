@@ -153,6 +153,9 @@ public sealed class PageParametres : PageBase
             U.Interrupteur("Enregistrer automatiquement les captures fiables", Config.JeuEnregistrementAuto, v => Config.Enregistrer(new ParametresEntree(JeuEnregistrementAuto: v))),
             U.Etiquette("Exécutables surveillés (sans .exe, séparés par des virgules)", exes),
             U.Etiquette("Confiance OCR minimale pour l'enregistrement auto (%)", confiance),
+            U.Etiquette("Méthode de capture", U.Liste(CaptureFenetre.Methodes.Select(m => new U.Choix(m.Code, m.Libelle)), Config.JeuMethodeCapture,
+                v => Config.Enregistrer(new ParametresEntree(JeuMethodeCapture: v)), 340)
+                .Bulle(CaptureGraphique.Disponible ? "Automatique : Windows.Graphics.Capture, puis PrintWindow, puis l'écran si l'image est noire." : "Windows.Graphics.Capture indisponible sur ce Windows : PrintWindow puis l'écran.")),
             U.Bouton("Enregistrer", () =>
             {
                 Config.Enregistrer(new ParametresEntree(JeuxConnus: exes.Text.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries),
