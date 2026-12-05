@@ -137,6 +137,8 @@ public sealed class PageParametres : PageBase
             v => Config.Enregistrer(new ParametresEntree(MondeActualisationAutoJours: int.Parse(v, CultureInfo.InvariantCulture))), 220);
         var observatoire = Bloc("Observatoire mondial", "Données ouvertes transfermarkt-datasets (CC0), stockées en local dans une base SQLite.",
             U.Etiquette("Vérifier les nouvelles données", auto),
+            U.Interrupteur("Force des clubs ClubElo (indice de forme, pages clubs) — appliquée à la prochaine actualisation", Config.MondeClubElo,
+                v => Config.Enregistrer(new ParametresEntree(MondeClubElo: v))),
             U.Sous(meta.TryGetValue("date_import", out var di) ? $"Dernier import : {di} · données au {meta.GetValueOrDefault("date_reference")} · {meta.GetValueOrDefault("joueurs")} joueurs" : "Aucune donnée importée."),
             U.Ligne(10,
                 U.Bouton("Actualiser maintenant", () => { if (ServiceMonde.Demarrer(null, Shell.Depot)) { Shell.MajPuces(); Notif.Info("Actualisation lancée."); } else Notif.Attention("Déjà en cours."); }, "", Ic.Actualiser),

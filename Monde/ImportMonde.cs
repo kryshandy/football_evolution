@@ -89,7 +89,9 @@ public static class ImportMonde
     }
 
     /// <summary>Construit la base à partir d'un dossier de CSV puis remplace la base en service.</summary>
-    public static StatsImport Construire(string dossier, string cheminBase, string source, IProgress<ProgressionImport>? p, CancellationToken ct)
+    /// <param name="clubElo">Utilise le cache ClubElo (clubelo.csv) du dossier s'il existe.</param>
+    public static StatsImport Construire(string dossier, string cheminBase, string source, IProgress<ProgressionImport>? p, CancellationToken ct,
+        bool clubElo = true)
     {
         foreach (string f in new[] { "players.csv.gz", "appearances.csv.gz" })
             if (Trouver(dossier, f) == null)
@@ -106,9 +108,17 @@ public static class ImportMonde
 
             var coefs = ImporterCompetitions(c, dossier, p, ct);
             ImporterClubs(c, dossier, ct);
+            // Étape facultative : sans ClubElo (absent, désactivé ou illisible), l'indice est inchangé.
+            var elos = new Dictionary<long, double>();
+            if (clubElo)
+            {
+                try { elos = ClubElo.ImporterDansBase(c, dossier); }
+                catch (Exception ex) when (ex is SqliteException or IOException or InvalidDataException)
+                { Journal.Erreur("ClubElo ignoré pendant l'import", ex); elos.Clear(); }
+            }
             var postes = ImporterJoueurs(c, dossier, p, stats, ct);
             var valos = ImporterValorisations(c, dossier, p, stats, ct);
-            var (apps, reference) = ImporterApparitions(c, dossier, coefs, p, stats, ct);
+            var (apps, reference) = ImporterApparitions(c, dossier, coefs, p, stats, ct, elos);
             CalculerForme(c, postes, apps, valos, reference, p, ct);
 
             p?.Report(new ProgressionImport("index", 96, "Création des index…"));
@@ -301,8 +311,11 @@ $club_id,$club,$comp,$val,$valmax,$photo,$url,$saison,$contrat,$sel,$butsel)";
     }
 
     private static (Dictionary<long, List<Apparition>> Recentes, DateOnly Reference) ImporterApparitions(
-        SqliteConnection c, string dossier, Dictionary<string, double> coefs, IProgress<ProgressionImport>? p, StatsImport stats, CancellationToken ct)
+        SqliteConnection c, string dossier, Dictionary<string, double> coefs, IProgress<ProgressionImport>? p, StatsImport stats, CancellationToken ct,
+        Dictionary<long, double>? elos = null)
     {
+        // Contexte des apparitions récentes (match, club) : sert à retrouver l'adversaire pour ClubElo.
+        var contextes = elos is { Count: > 0 } ? new Dictionary<long, List<ContexteMatch>>() : null;
         // Deux passes légères : la 1re trouve la date la plus récente (référence), la 2e agrège.
         string f = Trouver(dossier, "appearances.csv.gz")!;
         p?.Report(new ProgressionImport("apparitions", 62, "Analyse des matchs…"));
@@ -359,8 +372,19 @@ $club_id,$club,$comp,$val,$valmax,$photo,$url,$saison,$contrat,$sel,$butsel)";
                 cmd.ExecuteNonQuery();
                 if (!recentes.TryGetValue(j, out var l)) recentes[j] = l = new List<Apparition>();
                 l.Add(new Apparition(d, min, buts, pass, jaunes, rouges, coefs.TryGetValue(comp, out double co) ? co : 0.75));
+                if (contextes != null)
+                {
+                    if (!contextes.TryGetValue(j, out var lc)) contextes[j] = lc = new List<ContexteMatch>();
+                    lc.Add(new ContexteMatch(csv.Texte("game_id"), csv.Entier("player_club_id") ?? 0, comp));
+                }
             }
             tx.Commit();
+        }
+        if (contextes != null)
+        {
+            p?.Report(new ProgressionImport("apparitions", 88, "Force des adversaires (ClubElo)…"));
+            int n = ClubElo.AppliquerAdversaires(recentes, contextes, elos!);
+            Journal.Info($"ClubElo : {n:N0} apparitions récentes ajustées selon la force de l'adversaire.");
         }
 
         p?.Report(new ProgressionImport("saisons", 88, $"{saisons.Count:N0} saisons-joueurs…"));

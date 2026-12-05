@@ -112,7 +112,7 @@ public sealed class FenetrePrincipale : Window, IDisposable
         void Section(string t) => p.Children.Add(U.T(t.ToUpperInvariant(), 10.5, FontWeights.SemiBold, "Texte2").Marge(12, 16, 0, 6));
         void Entree(string cle, string glyphe, string texte, string raccourci, Func<PageBase> page)
         {
-            var r = new RadioButton { GroupName = "nav", ToolTip = texte + " (" + raccourci + ")" };
+            var r = new RadioButton { GroupName = "nav", ToolTip = raccourci.Length > 0 ? texte + " (" + raccourci + ")" : texte };
             r.SetResourceReference(StyleProperty, "Nav");
             r.Content = U.Ligne(12, U.Icone(glyphe, 16).Couleur("Texte2"), new TextBlock { Text = texte });
             ((TextBlock)((StackPanel)r.Content).Children[0]).SetBinding(TextBlock.ForegroundProperty, new System.Windows.Data.Binding("Foreground") { Source = r });
@@ -125,6 +125,8 @@ public sealed class FenetrePrincipale : Window, IDisposable
         Section("Observatoire mondial");
         Entree("accueil", Ic.Accueil, "Tableau de bord", "Ctrl+1", () => new PageAccueil());
         Entree("classement", Ic.Monde, "Classement mondial", "Ctrl+2", () => new PageClassement());
+        Entree("clubs", Ic.Trophee, "Clubs & championnats", "", () => new PageClubsCompetitions());
+        Entree("pepites", Ic.Etoile, "Pépites", "", () => new PagePepites());
         Section("Mon scouting");
         Entree("joueurs", Ic.Groupe, "Mes joueurs", "Ctrl+3", () => new PageJoueurs());
         Entree("comparer", Ic.Comparer, "Comparer", "Ctrl+4", () => new PageComparer());

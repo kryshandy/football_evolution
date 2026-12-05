@@ -281,6 +281,7 @@ public sealed class PageFicheMonde : PageBase
     {
         Chargement();
         var fiche = await Task.Run(() => ServiceMonde.Base.Fiche(_id));
+        var (clubId, competitionId) = await Task.Run(() => ServiceMonde.Base.ClubEtCompetition(_id));
         if (!ReferenceEquals(Shell.PageCourante, this)) return; // l'utilisateur est déjà ailleurs
         if (fiche == null)
         {
@@ -294,6 +295,12 @@ public sealed class PageFicheMonde : PageBase
 
         // ---- En-tête
         UIElement Info(string l, string v) => U.Pile(2, U.Sous(l), U.T(v, Theme.TailleMd, FontWeights.SemiBold));
+        UIElement InfoLien(string l, string v, Action? aller)
+        {
+            var t = U.T(v, Theme.TailleMd, FontWeights.SemiBold, aller != null ? "Accent" : "Texte");
+            if (aller != null) { U.Lien(t, aller); t.ToolTip = "Ouvrir la page " + l.ToLowerInvariant(); }
+            return U.Pile(2, U.Sous(l), t);
+        }
         var actions = U.Ligne(10,
             local != null && local.Suivi
                 ? U.Bouton("Ouvrir ma fiche suivie", () => Shell.Aller(() => new PageFicheJoueur(local.Id)), "", Ic.EtoilePleine)
@@ -312,7 +319,8 @@ public sealed class PageFicheMonde : PageBase
                 U.Titre(j.Nom, Theme.Taille3Xl),
                 U.Flux(8, U.Pastille(j.Poste, "Info"), U.Pastille(j.Age > 0 ? j.Age + " ans" : "âge ?", "Info"), U.Pastille(j.Pays, "Info"),
                     string.IsNullOrEmpty(j.SousPoste) ? null : U.Pastille(j.SousPoste, "Info")),
-                U.Flux(28, Info("Club", j.Club), Info("Compétition", j.Competition), Info("Valeur", U.Euros(j.ValeurEur)), Info("Record de valeur", U.Euros(fiche.ValeurMaxEur)),
+                U.Flux(28, InfoLien("Club", j.Club, clubId > 0 ? () => Shell.Aller(() => new PageClub(clubId)) : null),
+                    InfoLien("Compétition", j.Competition, competitionId.Length > 0 ? () => Shell.Aller(() => new PageCompetition(competitionId)) : null), Info("Valeur", U.Euros(j.ValeurEur)), Info("Record de valeur", U.Euros(fiche.ValeurMaxEur)),
                     Info("Né le", fiche.Naissance), Info("Pied", string.IsNullOrEmpty(fiche.Pied) ? "—" : fiche.Pied), Info("Taille", fiche.TailleCm > 0 ? fiche.TailleCm + " cm" : "—"),
                     Info("Fin de contrat", string.IsNullOrEmpty(fiche.ContratFin) ? "—" : fiche.ContratFin), Info("Sélections", fiche.Selections > 0 ? $"{fiche.Selections} ({fiche.ButsSelection} buts)" : "—")),
                 actions),
@@ -330,7 +338,8 @@ public sealed class PageFicheMonde : PageBase
             new Jauge("Discipline (10 %)", j.Discipline),
             U.T("Fenêtre de 12 mois pondérée par récence (demi-vie 45 jours) ; buts et passes /90 ajustés au niveau de la compétition et au poste ; " +
                 "valeur marchande comparée à celle d'il y a 12 mois. Gardiens : temps de jeu 60 %, valeur 30 %, discipline 10 %. Données au " + fiche.DateReference + ".",
-                Theme.TailleXs, null, "Texte2")));
+                Theme.TailleXs, null, "Texte2"),
+            U.T(CoefNiveauTexte(fiche.Explication), Theme.TailleXs, null, "Texte2")));
 
         // ---- Valeur marchande
         var vals = fiche.Valorisations.Select(v => (dynamic)v).Select(v => (Date: (string)v.date, Valeur: (long)v.valeur)).ToList();
@@ -369,4 +378,12 @@ public sealed class PageFicheMonde : PageBase
     }
 
     private static string Monde_Lisible(string s) => ImportMonde.Lisible(s);
+
+    /// <summary>Détail du calcul + explication du coefficient de force des adversaires (ClubElo).</summary>
+    private static string CoefNiveauTexte(string explication) =>
+        (explication.Length > 0 ? "Détail : " + explication + ". " : "") +
+        (explication.Contains("adversaires (Elo)", StringComparison.Ordinal)
+            ? "Force des adversaires (ClubElo) : chaque but ou passe est multiplié par 1 + (Elo de l'adversaire − Elo moyen des adversaires de la compétition) / 800, " +
+              "borné entre ×0,85 et ×1,20, en plus du coefficient de compétition. La valeur affichée est la moyenne pondérée par récence."
+            : "Force des adversaires (ClubElo) non appliquée pour ce joueur (ClubElo désactivé, indisponible ou adversaires non identifiés).");
 }
