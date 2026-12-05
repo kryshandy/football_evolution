@@ -11,7 +11,27 @@ permissions:
   contents: write
 
 jobs:
+  # Une release déjà publiée à la main (setup construit et analysé localement) n'est jamais reconstruite ni écrasée.
+  verifier:
+    runs-on: ubuntu-latest
+    outputs:
+      existe: ${{ steps.release.outputs.existe }}
+    steps:
+      - name: Release déjà publiée ?
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "${{ github.ref_type }}" = "tag" ] && gh release view "${{ github.ref_name }}" --repo "${{ github.repository }}" > /dev/null 2>&1; then
+            echo "existe=true" >> "$GITHUB_OUTPUT"
+            echo "La release ${{ github.ref_name }} existe déjà : rien à reconstruire."
+          else
+            echo "existe=false" >> "$GITHUB_OUTPUT"
+          fi
+
   installateur:
+    needs: verifier
+    if: needs.verifier.outputs.existe != 'true'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
