@@ -28,6 +28,7 @@ public sealed class PageJeu : PageBase
 
     public override Task ChargerAsync()
     {
+        CompagnonMobile.Cote = () => _cote;
         var aide = U.Carte(U.Pile(10,
             U.Section("Comment ça marche"),
             U.Grille("*,*,*", 16,
@@ -53,7 +54,7 @@ public sealed class PageJeu : PageBase
 
         Actualiser();
         var sessions = Sessions();
-        Contenu(U.Pile(18, aide, U.Grille("*,*", 18, _etat, capture), _captures, Manuelle(), sessions));
+        Contenu(U.Pile(18, aide, U.Grille("*,*", 18, _etat, capture), new CarteCompagnon(), _captures, Manuelle(), sessions));
         if (_captureImmediate) _ = Dispatcher.BeginInvoke(async () => { try { await CapturerEcran(); } catch (Exception ex) { Notif.Erreur(ex.Message); } });
         return Task.CompletedTask;
     }
@@ -87,7 +88,7 @@ public sealed class PageJeu : PageBase
     private Border CarteCapture(CaptureJeu c)
     {
         var entete = U.Grille("*,Auto", 0,
-            U.Pile(2, U.T($"{c.Jeu} · {c.Date[^8..^3]}", Theme.TailleMd, FontWeights.SemiBold), U.Sous(c.Origine == "raccourci" ? "Capture pendant le jeu" : c.Origine == "image" ? "Image importée" : "Capture d'écran")),
+            U.Pile(2, U.T($"{c.Jeu} · {c.Date[^8..^3]}", Theme.TailleMd, FontWeights.SemiBold), U.Sous(c.Origine == "raccourci" ? "Capture pendant le jeu" : c.Origine == "image" ? "Image importée" : c.Origine == "mobile" ? "Photo reçue du téléphone" : "Capture d'écran")),
             U.Ligne(8,
                 c.Erreur != null ? U.Pastille("Échec", "Danger", Ic.Alerte) : U.Pastille($"Confiance {c.Confiance} %", c.Confiance >= 70 ? "Accent" : c.Confiance >= 40 ? "Attention" : "Danger"),
                 c.Enregistree ? U.Pastille("Enregistrée", "Accent", Ic.Valider) : null,
