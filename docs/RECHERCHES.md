@@ -78,3 +78,28 @@ en reprenant les principes : tableaux denses, jetons de couleur contrastés, vra
 5. **Liaison Wikidata ↔ Observatoire** étendue (P2446) : photos libres, sélections, prix individuels.
 6. Historique de l'indice de forme (instantané à chaque import) pour tracer une courbe de forme dans le temps.
 7. Signature de l'exécutable et intégration continue (build + tests à chaque push).
+
+---
+
+## 7. Version 2.1 : recherches et décisions de conception
+
+Les pistes de la feuille de route ci-dessus (compagnon mobile, prétraitement OCR, Windows.Graphics.Capture, ClubElo,
+historique de forme, intégration continue) ont été traitées dans la 2.1 ; la signature de code reste possible dès
+qu'un certificat est disponible. Décisions et raisons :
+
+| Sujet | Décision | Raison |
+|---|---|---|
+| **ClubElo** | Lecture de la page publique `https://clubelo.com/Ranking` (tableau HTML) ; l'API CSV `api.clubelo.com` est d'abord essayée en HTTPS ; résultat mis en cache dans `monde\sources\clubelo.csv` | L'API de ClubElo n'est pas servie en HTTPS (la négociation TLS est coupée) et ScoutLink refuse tout HTTP. Une erreur n'est jamais bloquante : sans Elo, l'indice de forme reste celui de la 2.0. Le coefficient « force de l'adversaire » est borné (0,85 à 1,20). Désactivable dans les Paramètres. |
+| **Historique de forme** | Base SQLite **séparée** `monde\historique.db` (un instantané par import) | `monde.db` est reconstruite puis échangée atomiquement à chaque import : y ranger l'historique le détruirait. Une base distincte survit aux remplacements. |
+| **Alertes** | Règles (`alertes-regles.json`) et alertes déclenchées (`alertes.json`) en JSON ; évaluation en comparant les deux derniers instantanés ; 500 alertes conservées | Données légères et lisibles, écriture atomique ; l'évaluation ne dépend que de l'historique local, donc fonctionne hors ligne. Les blessures ne sont pas couvertes : aucune source ouverte fiable. |
+| **Capture** | **Windows.Graphics.Capture** (WGC) plutôt que des hooks DirectX ou une lecture de mémoire ; repli sur `PrintWindow` puis sur la copie d'écran | WGC est l'API officielle de Windows : fiable pour les jeux accélérés GPU, aucune injection, donc compatible avec les anti-triche. Elle fonctionne pour une application non empaquetée (l'empaquetage MSIX envisagé en 2.0 n'est pas nécessaire). La bordure jaune de capture est conservée volontairement : l'utilisateur voit qu'une capture a lieu. |
+| **OCR** | Plusieurs variantes d'image (brute, contraste + agrandissement, binarisation d'Otsu, polarité inverse) ; la plus complète et cohérente est retenue ; lecture brute d'abord (chemin rapide) | Les écrans de stats varient (thèmes sombres, compression des photos) ; les contrôles de cohérence (ex. possession gauche + droite = 100 %) départagent les lectures. |
+| **Compagnon mobile** | Petit serveur HTTP sur `TcpListener`, démarré à la demande, adresses privées uniquement, jeton aléatoire de 192 bits dans l'URL, QR code, arrêt après 15 min d'inactivité, débit et taille limités, type de fichier vérifié par signature | `HttpListener` hors localhost exige des droits administrateur ; `TcpListener` n'en demande pas et n'ajoute aucune dépendance. Tout chemin autre que celui du jeton renvoie le même 404 (aucune fuite d'information). |
+| **Rapports PDF** | PDFsharp (MIT), polices Windows incorporées pour les accents | Bibliothèque libre, sans composant natif ; la dépendance `System.Security.Cryptography.Pkcs` est relevée à une version corrigée. |
+| **Distribution adaptée aux antivirus** | Publication en **dossier** (pas d'exécutable auto-extractible), manifeste `asInvoker`, métadonnées de version complètes, installation par utilisateur sans administrateur, démarrage avec Windows par un simple raccourci (jamais de clé Run), aucun service ni tâche planifiée, instance unique par mutex et événements nommés (pas de message global), énumération des processus toutes les 10 s et seulement sur option, secrets DPAPI sans copie en clair. `build-setup.ps1` : contrôle du contenu publié, analyse Defender, SHA-256, signature `signtool` si `SCOUTLINK_CERT_EMPREINTE` est définie | Un gros exécutable qui se décompresse dans `%TEMP%`, une clé Run ou une lecture de mémoire sont des comportements que les heuristiques jugent suspects. Sans certificat, SmartScreen peut afficher « Éditeur inconnu » et certaines suites strictes bloquent les programmes non signés lancés depuis Téléchargements ou `%TEMP%` : seule la signature de code règle ce point. |
+| **Visite guidée et langue** | Visite sur les vrais écrans (repères posés dans les pages), 7 chapitres ; traductions en JSON embarqué, appliquées au redémarrage | L'interface est construite en C# : changer de langue à chaud obligerait à reconstruire toutes les pages ; un redémarrage (`--redemarrage`) est plus simple et sûr. |
+
+### Feuille de route restante
+1. **Signature de code** de l'exécutable et de l'installateur (le script est prêt ; il manque un certificat).
+2. Liaison **Wikidata ↔ Observatoire** étendue (photos libres, sélections, prix individuels).
+3. Prise en charge d'autres écrans de statistiques de jeu par l'OCR.
