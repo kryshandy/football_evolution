@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 
@@ -35,7 +35,7 @@ public sealed class PageAide : PageBase
         ("Pourquoi certains joueurs ou championnats manquent-ils ?",
          "Aucune base publique ne couvre tous les joueurs enregistrés à la FIFA (ce registre n'est pas public). Les données ouvertes couvrent une trentaine de championnats majeurs, les coupes européennes et les sélections. Pour les autres joueurs, créez une fiche dans « Mes joueurs » et enrichissez-la avec la recherche en ligne."),
         ("Comment utiliser ScoutLink pendant que je joue sur PC ?",
-         "Laissez ScoutLink ouvert (il peut rester dans la zone de notification). Quand votre jeu est détecté, une notification apparaît. Sur l'écran de statistiques de fin de match, appuyez sur Ctrl+Maj+S : la fenêtre du jeu est capturée et les statistiques sont lues localement."),
+         "Activez « Détecter automatiquement les jeux » dans Mode jeu (désactivé par défaut) et laissez ScoutLink ouvert (il peut rester dans la zone de notification). Quand votre jeu est détecté, une notification apparaît. Sur l'écran de statistiques de fin de match, appuyez sur Ctrl+Maj+S : la fenêtre du jeu est capturée et les statistiques sont lues localement."),
         ("Et sur console (PS5, Xbox, Switch) ou sur mobile ?",
          "Ouvrez Mode jeu, démarrez le compagnon mobile et scannez le QR code avec votre téléphone : photographiez l'écran de statistiques, la photo est envoyée à ScoutLink sur votre réseau local. Vous pouvez aussi importer une capture d'écran ou une photo depuis un fichier."),
         ("ScoutLink est-il compatible avec les anti-triches des jeux ?",

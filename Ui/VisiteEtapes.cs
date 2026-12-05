@@ -126,7 +126,7 @@ public static class VisiteEtapes
 
         // ------------------------------------------------------------------ Mode jeu
         new(Jeu, "Votre jeu est détecté",
-            "Lancez EA SPORTS FC, eFootball, Football Manager ou UFL : ScoutLink le reconnaît par son nom de programme, sans lire sa mémoire ni rien injecter (compatible avec les anti-triches), et vous prévient.",
+            "Activez « Détecter automatiquement les jeux » ici (désactivé par défaut), puis lancez EA SPORTS FC, eFootball, Football Manager ou UFL : ScoutLink le reconnaît par son nom de programme, sans lire sa mémoire ni rien injecter (compatible avec les anti-triches), et vous prévient.",
             nameof(PageJeu), () => new PageJeu(), "jeu.etat"),
         new(Jeu, "Capturer les stats d'un match",
             "Sur l'écran de statistiques de fin de match, appuyez sur Ctrl+Maj+S, même en plein jeu : la fenêtre est capturée et les statistiques sont lues sur votre PC. Les valeurs incohérentes sont signalées pour que vous les corrigiez.",

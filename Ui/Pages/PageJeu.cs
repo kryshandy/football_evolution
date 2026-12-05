@@ -32,7 +32,7 @@ public sealed class PageJeu : PageBase
         var aide = U.Carte(U.Pile(10,
             U.Section("Comment ça marche"),
             U.Grille("*,*,*", 16,
-                Etape("1", "Jouez", "ScoutLink détecte automatiquement le jeu (FC 26, FC 25, eFootball, UFL, Football Manager…). Rien n'est injecté dans le jeu : aucune lecture mémoire, compatible anti-triche."),
+                Etape("1", "Jouez", "Activez la détection ci-dessous : ScoutLink reconnaît alors le jeu (FC 26, FC 25, eFootball, UFL, Football Manager…). Rien n'est injecté dans le jeu : aucune lecture mémoire, compatible anti-triche."),
                 Etape("2", "Capturez l'écran de stats", $"Sur PC : {ServiceJeu.Raccourci} à la fin du match (jeu en fenêtré sans bordure). Console/mobile : importez une capture ou une photo de la TV."),
                 Etape("3", "Validez", "L'OCR local lit possession, tirs, passes, tacles… et calcule 7 indicateurs de style. Associez la session à un joueur pour suivre son profil."))));
 
