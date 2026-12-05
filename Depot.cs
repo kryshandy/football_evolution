@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using ScoutLink.Ui;
 
 /// <summary>Stockage des joueurs : versioning, écritures atomiques, sauvegardes et audit.</summary>
 public class Depot : IDepot
@@ -56,9 +57,9 @@ public class Depot : IDepot
             string copie = _chemin + ".corrompu-" + DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
             try { File.Copy(_chemin, copie); } catch { }
             Journal.Erreur("Fichier de données illisible : " + _chemin, ex);
-            return (new List<Joueur>(), "Fichier de données illisible. Une copie a été conservée sous « " + Path.GetFileName(copie) + " ». Importez une sauvegarde ou ajoutez vos joueurs de nouveau.");
+            return (new List<Joueur>(), L.F("Fichier de données illisible. Une copie a été conservée sous « {0} ». Importez une sauvegarde ou ajoutez vos joueurs de nouveau.", Path.GetFileName(copie)));
         }
-        return (new List<Joueur>(), "Fichier de données vide.");
+        return (new List<Joueur>(), L.T("Fichier de données vide."));
     }
 
     private static void Preparer(Joueur j)
@@ -111,7 +112,7 @@ public class Depot : IDepot
     public void Remplacer(List<Joueur> joueurs)
     {
         ArgumentNullException.ThrowIfNull(joueurs);
-        if (joueurs.Any(j => j == null)) throw new ArgumentException("La sauvegarde contient des entrées vides.", nameof(joueurs));
+        if (joueurs.Any(j => j == null)) throw new ArgumentException(L.T("La sauvegarde contient des entrées vides."), nameof(joueurs));
         var nouvelle = new List<Joueur>(joueurs.Count);
         var vus = new HashSet<int>();
         foreach (var j in joueurs)
@@ -411,7 +412,7 @@ public class Depot : IDepot
                 j.Commentaires.Add(new Commentaire
                 {
                     Date = j.SynchroLe,
-                    Texte = $"Forme réelle : {formeAvant} → {s.Forme} ({(s.Forme > formeAvant ? "hausse" : "baisse")} détectée par l'Observatoire)."
+                    Texte = L.F("Forme réelle : {0} → {1} ({2} détectée par l'Observatoire).", formeAvant, s.Forme, s.Forme > formeAvant ? L.T("hausse") : L.T("baisse"))
                 });
             Sauver();
             Audit("synchro-monde", id + " : forme " + s.Forme);
@@ -424,15 +425,15 @@ public class Depot : IDepot
         lock (_verrou) return _joueurs.Where(j => j.Suivi).Select(j =>
         {
             if (j.Forme >= 0 && j.Forme < 30)
-                return new Alerte("forme", j.Id, j.Nom, "Forme réelle faible (" + j.Forme + "/100) : peu de temps de jeu ou baisse récente.");
+                return new Alerte("forme", j.Id, j.Nom, L.F("Forme réelle faible ({0}/100) : peu de temps de jeu ou baisse récente.", j.Forme));
             if (j.Forme >= 80)
-                return new Alerte("forme-haute", j.Id, j.Nom, "En grande forme (" + j.Forme + "/100) sur les derniers mois.");
+                return new Alerte("forme-haute", j.Id, j.Nom, L.F("En grande forme ({0}/100) sur les derniers mois.", j.Forme));
             if (j.Niveau == "mediocre" && j.Delta < 0)
-                return new Alerte("regression", j.Id, j.Nom, "Régression de " + j.Delta + " sur la période récente.");
+                return new Alerte("regression", j.Id, j.Nom, L.F("Régression de {0} sur la période récente.", j.Delta));
             if (j.Niveau == "bon" && j.Carriere.Count > 0 && j.Carriere[^1].Note >= Config.SeuilElite)
-                return new Alerte("elite", j.Id, j.Nom, "Niveau élite atteint (" + j.Carriere[^1].Note + ").");
+                return new Alerte("elite", j.Id, j.Nom, L.F("Niveau élite atteint ({0}).", j.Carriere[^1].Note));
             if (j.Carriere.Count < 2)
-                return new Alerte("donnees", j.Id, j.Nom, "Pas assez de saisons pour évaluer la progression.");
+                return new Alerte("donnees", j.Id, j.Nom, L.T("Pas assez de saisons pour évaluer la progression."));
             return null;
         }).Where(a => a != null).Select(a => a!).ToList();
     }

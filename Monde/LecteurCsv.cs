@@ -1,5 +1,6 @@
 ﻿using System.IO.Compression;
 using System.Text;
+using ScoutLink.Ui;
 
 /// <summary>
 /// Lecteur CSV en flux (RFC 4180) : guillemets, guillemets doublés, retours à la ligne dans un champ.
@@ -25,8 +26,8 @@ public sealed class LecteurCsv : IDisposable
     public LecteurCsv(TextReader lecteur)
     {
         _lecteur = lecteur;
-        var entete = LireEnregistrement(out bool enteteInvalide) ?? throw new InvalidDataException("Fichier CSV vide : en-tête absent.");
-        if (enteteInvalide) throw new InvalidDataException("Fichier CSV invalide : en-tête hors limites.");
+        var entete = LireEnregistrement(out bool enteteInvalide) ?? throw new InvalidDataException(L.T("Fichier CSV vide : en-tête absent."));
+        if (enteteInvalide) throw new InvalidDataException(L.T("Fichier CSV invalide : en-tête hors limites."));
         _index = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         for (int i = 0; i < entete.Length; i++)
         {
@@ -51,7 +52,7 @@ public sealed class LecteurCsv : IDisposable
     {
         var manquantes = colonnes.Where(c => !_index.ContainsKey(c)).ToList();
         if (manquantes.Count > 0)
-            throw new InvalidDataException($"{fichier} : colonnes manquantes ({string.Join(", ", manquantes)}). Le format du jeu de données a peut-être changé.");
+            throw new InvalidDataException(L.F("{0} : colonnes manquantes ({1}). Le format du jeu de données a peut-être changé.", fichier, string.Join(", ", manquantes)));
     }
 
     public bool Suivant()

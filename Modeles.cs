@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using ScoutLink.Ui;
 
 /// <summary>Modèles de domaine partagés par le dépôt, l'API et l'interface.</summary>
 public class Saison
@@ -73,7 +74,7 @@ public class Joueur
     private (string niveau, int delta, string texte) Calcul()
     {
         int n = Carriere.Count;
-        if (n < 2) return ("inconnu", 0, "Pas assez de données");
+        if (n < 2) return ("inconnu", 0, L.T("Pas assez de données"));
 
         double sommeX = 0, sommeY = 0, sommeXY = 0, sommeXX = 0;
         for (int i = 0; i < n; i++)
@@ -89,10 +90,10 @@ public class Joueur
         int d = (int)Math.Round(pente, MidpointRounding.AwayFromZero);
         int dernier = Carriere[^1].Note;
 
-        if (dernier >= Config.SeuilElite && d >= 0) return ("bon", d, $"Niveau élite maintenu ({dernier})");
-        if (d >= Config.SeuilBonneProgression) return ("bon", d, $"Bonne progression (+{d})");
-        if (d >= 0) return ("mediocre", d, $"Progression médiocre (+{d})");
-        return ("mediocre", d, $"Régression ({d})");
+        if (dernier >= Config.SeuilElite && d >= 0) return ("bon", d, L.F("Niveau élite maintenu ({0})", dernier));
+        if (d >= Config.SeuilBonneProgression) return ("bon", d, L.F("Bonne progression (+{0})", d));
+        if (d >= 0) return ("mediocre", d, L.F("Progression médiocre (+{0})", d));
+        return ("mediocre", d, L.F("Régression ({0})", d));
     }
 
     public void TrierCarriere() =>
@@ -138,9 +139,9 @@ public record NoteJeuEntree(
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
         if (Jeu == "EAFC" && (Note > 99 || Potentiel > 99))
-            yield return new ValidationResult("Dans EA SPORTS FC, les notes vont de 1 à 99.");
+            yield return new ValidationResult(L.T("Dans EA SPORTS FC, les notes vont de 1 à 99."));
         if (!string.IsNullOrEmpty(Date) && !DateOnly.TryParseExact(Date, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out _))
-            yield return new ValidationResult("Date au format aaaa-mm-jj.");
+            yield return new ValidationResult(L.T("Date au format aaaa-mm-jj."));
     }
 }
 
@@ -175,16 +176,16 @@ public class StyleJeu
         get
         {
             var forces = new List<string>();
-            if (Construction >= 70) forces.Add("construction");
-            if (Pression >= 70) forces.Add("pressing");
-            if (Possession >= 70) forces.Add("possession");
-            if (Transition >= 70) forces.Add("transition rapide");
-            if (Finition >= 70) forces.Add("finition");
-            if (Creativite >= 70) forces.Add("créativité");
-            if (Discipline >= 70) forces.Add("discipline");
+            if (Construction >= 70) forces.Add(L.T("construction"));
+            if (Pression >= 70) forces.Add(L.T("pressing"));
+            if (Possession >= 70) forces.Add(L.T("possession"));
+            if (Transition >= 70) forces.Add(L.T("transition rapide"));
+            if (Finition >= 70) forces.Add(L.T("finition"));
+            if (Creativite >= 70) forces.Add(L.T("créativité"));
+            if (Discipline >= 70) forces.Add(L.T("discipline"));
             return forces.Count > 0
-                ? "Style axé sur : " + string.Join(", ", forces)
-                : "Style équilibré, sans dominante forte.";
+                ? L.F("Style axé sur : {0}", string.Join(", ", forces))
+                : L.T("Style équilibré, sans dominante forte.");
         }
     }
 }

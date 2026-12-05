@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using ScoutLink.Ui;
 
 /// <summary>TheSportsDB API : recherche de jeunes footballeurs.</summary>
 public class SourceTheSportsDb : ISourceDonneesWeb
@@ -130,9 +131,9 @@ public class SourceTheSportsDb : ISourceDonneesWeb
 
     private static string MessageErreur(Exception ex) => ex switch
     {
-        TaskCanceledException => "Délai dépassé lors de la connexion à TheSportsDB.",
-        HttpRequestException => "Connexion impossible à TheSportsDB.",
-        JsonException => "Réponse TheSportsDB invalide.",
-        _ => "Erreur TheSportsDB: " + ex.Message
+        TaskCanceledException => L.T("Délai dépassé lors de la connexion à TheSportsDB."),
+        HttpRequestException => L.T("Connexion impossible à TheSportsDB."),
+        JsonException => L.T("Réponse TheSportsDB invalide."),
+        _ => L.F("Erreur TheSportsDB: {0}", ex.Message)
     };
 }

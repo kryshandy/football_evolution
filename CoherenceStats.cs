@@ -1,3 +1,4 @@
+using ScoutLink.Ui;
 ﻿using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -41,26 +42,26 @@ public static class CoherenceStats
     /// <summary>Libellés lisibles des clés de statistiques.</summary>
     public static readonly IReadOnlyDictionary<string, string> Libelles = new Dictionary<string, string>(StringComparer.Ordinal)
     {
-        ["possession"] = "Possession (%)",
-        ["tirs"] = "Tirs",
-        ["tirsCadres"] = "Tirs cadrés",
-        ["precisionTirs"] = "Précision des tirs (%)",
-        ["passes"] = "Passes",
-        ["passesReussies"] = "Passes réussies",
-        ["precisionPasses"] = "Précision des passes (%)",
-        ["duels"] = "Duels",
-        ["duelsGagnes"] = "Duels gagnés",
-        ["tacles"] = "Tacles",
-        ["interceptions"] = "Interceptions",
-        ["fautes"] = "Fautes",
-        ["cartons"] = "Cartons",
-        ["corners"] = "Corners",
-        ["horsJeu"] = "Hors-jeu",
-        ["arrets"] = "Arrêts",
-        ["xg"] = "Buts attendus (xG)",
-        ["buts"] = "Buts",
-        ["dribbles"] = "Dribbles",
-        ["distance"] = "Distance (km)"
+        ["possession"] = L.T("Possession (%)"),
+        ["tirs"] = L.T("Tirs"),
+        ["tirsCadres"] = L.T("Tirs cadrés"),
+        ["precisionTirs"] = L.T("Précision des tirs (%)"),
+        ["passes"] = L.T("Passes"),
+        ["passesReussies"] = L.T("Passes réussies"),
+        ["precisionPasses"] = L.T("Précision des passes (%)"),
+        ["duels"] = L.T("Duels"),
+        ["duelsGagnes"] = L.T("Duels gagnés"),
+        ["tacles"] = L.T("Tacles"),
+        ["interceptions"] = L.T("Interceptions"),
+        ["fautes"] = L.T("Fautes"),
+        ["cartons"] = L.T("Cartons"),
+        ["corners"] = L.T("Corners"),
+        ["horsJeu"] = L.T("Hors-jeu"),
+        ["arrets"] = L.T("Arrêts"),
+        ["xg"] = L.T("Buts attendus (xG)"),
+        ["buts"] = L.T("Buts"),
+        ["dribbles"] = L.T("Dribbles"),
+        ["distance"] = L.T("Distance (km)")
     };
 
     /// <summary>Bornes plausibles d'un match de football (par équipe).</summary>
@@ -172,8 +173,8 @@ public static class CoherenceStats
             if (!Bornes.TryGetValue(cle, out var b)) continue;
             var v = valeurs[cle];
             double? g = v.Gauche, d = v.Droite;
-            if (g is double vg && (vg < b.Min || vg > b.Max)) { inco.Add(new(cle, $"{Libelle(cle)} : valeur improbable à gauche ({Format(vg)}), ignorée.", IncoherenceStat.Majeure)); g = null; }
-            if (d is double vd && (vd < b.Min || vd > b.Max)) { inco.Add(new(cle, $"{Libelle(cle)} : valeur improbable à droite ({Format(vd)}), ignorée.", IncoherenceStat.Majeure)); d = null; }
+            if (g is double vg && (vg < b.Min || vg > b.Max)) { inco.Add(new(cle, L.F("{0} : valeur improbable à gauche ({1}), ignorée.", Libelle(cle), Format(vg)), IncoherenceStat.Majeure)); g = null; }
+            if (d is double vd && (vd < b.Min || vd > b.Max)) { inco.Add(new(cle, L.F("{0} : valeur improbable à droite ({1}), ignorée.", Libelle(cle), Format(vd)), IncoherenceStat.Majeure)); d = null; }
             if (g == null && d == null) valeurs.Remove(cle);
             else valeurs[cle] = new ValeursStat(g, d);
         }
@@ -185,51 +186,51 @@ public static class CoherenceStats
             {
                 double somme = pg + pd;
                 if (Math.Abs(somme - 100) > 2.5)
-                    inco.Add(new("possession", $"Possession incohérente : {Format(pg)} % + {Format(pd)} % = {Format(somme)} % (attendu ≈ 100 %).", IncoherenceStat.Majeure));
+                    inco.Add(new("possession", L.F("Possession incohérente : {0} % + {1} % = {2} % (attendu ≈ 100 %).", Format(pg), Format(pd), Format(somme)), IncoherenceStat.Majeure));
             }
             else if (pos.Gauche is double seuleG)
             {
                 valeurs["possession"] = pos with { Droite = 100 - seuleG };
-                corrections.Add($"Possession à droite déduite : {Format(100 - seuleG)} %.");
+                corrections.Add(L.F("Possession à droite déduite : {0} %.", Format(100 - seuleG)));
             }
             else if (pos.Droite is double seuleD)
             {
                 valeurs["possession"] = pos with { Gauche = 100 - seuleD };
-                corrections.Add($"Possession à gauche déduite : {Format(100 - seuleD)} %.");
+                corrections.Add(L.F("Possession à gauche déduite : {0} %.", Format(100 - seuleD)));
             }
         }
 
         // 4. Relations d'inclusion, pour chaque équipe.
         foreach (bool gauche in new[] { true, false })
         {
-            string cote = gauche ? "à gauche" : "à droite";
+            string cote = gauche ? L.T("à gauche") : L.T("à droite");
             double? Val(string cle) => valeurs.TryGetValue(cle, out var v) ? v.Cote(gauche) : null;
 
             if (Val("tirsCadres") is double cadres && Val("tirs") is double tirs && cadres > tirs)
-                inco.Add(new("tirsCadres", $"Tirs cadrés ({Format(cadres)}) supérieurs aux tirs ({Format(tirs)}) {cote}.", IncoherenceStat.Majeure));
+                inco.Add(new("tirsCadres", L.F("Tirs cadrés ({0}) supérieurs aux tirs ({1}) {2}.", Format(cadres), Format(tirs), cote), IncoherenceStat.Majeure));
 
             if (Val("passesReussies") is double reussies && Val("passes") is double passes && reussies > passes)
-                inco.Add(new("passesReussies", $"Passes réussies ({Format(reussies)}) supérieures aux passes ({Format(passes)}) {cote}.", IncoherenceStat.Majeure));
+                inco.Add(new("passesReussies", L.F("Passes réussies ({0}) supérieures aux passes ({1}) {2}.", Format(reussies), Format(passes), cote), IncoherenceStat.Majeure));
 
             if (Val("duelsGagnes") is double dg && Val("duels") is double du && dg > du)
-                inco.Add(new("duelsGagnes", $"Duels gagnés ({Format(dg)}) supérieurs aux duels ({Format(du)}) {cote}.", IncoherenceStat.Mineure));
+                inco.Add(new("duelsGagnes", L.F("Duels gagnés ({0}) supérieurs aux duels ({1}) {2}.", Format(dg), Format(du), cote), IncoherenceStat.Mineure));
 
             // Un but marqué vient (presque) toujours d'un tir cadré ; tolérance d'un but (but contre son camp).
             if (Val("buts") is double buts)
             {
                 if (Val("tirsCadres") is double tc && buts > tc + 1)
-                    inco.Add(new("buts", $"Buts ({Format(buts)}) supérieurs aux tirs cadrés ({Format(tc)}) {cote}.", IncoherenceStat.Mineure));
+                    inco.Add(new("buts", L.F("Buts ({0}) supérieurs aux tirs cadrés ({1}) {2}.", Format(buts), Format(tc), cote), IncoherenceStat.Mineure));
                 else if (Val("tirsCadres") == null && Val("tirs") is double t && buts > t + 1)
-                    inco.Add(new("buts", $"Buts ({Format(buts)}) supérieurs aux tirs ({Format(t)}) {cote}.", IncoherenceStat.Mineure));
+                    inco.Add(new("buts", L.F("Buts ({0}) supérieurs aux tirs ({1}) {2}.", Format(buts), Format(t), cote), IncoherenceStat.Mineure));
             }
 
             if (Val("precisionPasses") is double pp && Val("passesReussies") is double r2 && Val("passes") is double p2 && p2 > 0 && r2 <= p2
                 && Math.Abs(pp - r2 / p2 * 100) > 5)
-                inco.Add(new("precisionPasses", $"Précision des passes ({Format(pp)} %) incompatible avec {Format(r2)}/{Format(p2)} passes réussies {cote}.", IncoherenceStat.Mineure));
+                inco.Add(new("precisionPasses", L.F("Précision des passes ({0} %) incompatible avec {1}/{2} passes réussies {3}.", Format(pp), Format(r2), Format(p2), cote), IncoherenceStat.Mineure));
 
             if (Val("precisionTirs") is double pt && Val("tirsCadres") is double c2 && Val("tirs") is double t2 && t2 > 0 && c2 <= t2
                 && Math.Abs(pt - c2 / t2 * 100) > 6)
-                inco.Add(new("precisionTirs", $"Précision des tirs ({Format(pt)} %) incompatible avec {Format(c2)}/{Format(t2)} tirs cadrés {cote}.", IncoherenceStat.Mineure));
+                inco.Add(new("precisionTirs", L.F("Précision des tirs ({0} %) incompatible avec {1}/{2} tirs cadrés {3}.", Format(pt), Format(c2), Format(t2), cote), IncoherenceStat.Mineure));
         }
         return inco;
     }
@@ -239,7 +240,7 @@ public static class CoherenceStats
         if (v is double x && x > 10 && x < 100 && Math.Abs(x - Math.Round(x)) < 1e-9)
         {
             double corrige = x / 10;
-            corrections.Add($"xG {cote} : « {Format(x)} » lu comme {Format(corrige)} (virgule décimale manquante).");
+            corrections.Add(L.F("xG {0} : « {1} » lu comme {2} (virgule décimale manquante).", cote, Format(x), Format(corrige)));
             return corrige;
         }
         return v;
@@ -258,5 +259,5 @@ public static class CoherenceStats
         return (int)Math.Round(Math.Clamp(c, 0, 100));
     }
 
-    private static string Format(double v) => v.ToString("0.##", CultureInfo.GetCultureInfo("fr-FR"));
+    private static string Format(double v) => v.ToString("0.##", L.Culture);
 }

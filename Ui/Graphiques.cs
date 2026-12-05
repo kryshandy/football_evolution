@@ -49,7 +49,7 @@ public sealed class Anneau : GraphiqueBase
     {
         _valeur = valeur; _cle = cleCouleur ?? Theme.CleNiveau(valeur); _legende = legende;
         Width = Height = taille;
-        System.Windows.Automation.AutomationProperties.SetName(this, (legende ?? "Score") + " " + (valeur < 0 ? "inconnu" : valeur + " sur 100"));
+        System.Windows.Automation.AutomationProperties.SetName(this, (legende ?? L.T("Score")) + " " + (valeur < 0 ? L.T("inconnu") : L.F("{0} sur 100", valeur)));
     }
 
     protected override void OnRender(DrawingContext drawingContext)

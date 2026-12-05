@@ -57,7 +57,7 @@ public sealed class FenetrePrincipale : Window, IDisposable
         UseLayoutRounding = true;
         try { Icon = System.Windows.Media.Imaging.BitmapFrame.Create(new Uri(Path.Combine(AppContext.BaseDirectory, "ScoutLink.ico"))); } catch (Exception ex) when (ex is IOException or NotSupportedException or UriFormatException) { }
 
-        _retour = U.BoutonIcone(Ic.Retour, "Retour (Alt+←)", Retour);
+        _retour = U.BoutonIcone(Ic.Retour, L.T("Retour (Alt+←)"), Retour);
         Content = Construire();
         ChargerPosition();
 
@@ -66,7 +66,7 @@ public sealed class FenetrePrincipale : Window, IDisposable
         Closing += (_, e) =>
         {
             SauverPosition();
-            if (!_quitter) { e.Cancel = true; Hide(); _barre?.ShowBalloonTip(2500, "ScoutLink", "ScoutLink reste actif dans la zone de notification (raccourci de jeu disponible).", Forms.ToolTipIcon.Info); }
+            if (!_quitter) { e.Cancel = true; Hide(); _barre?.ShowBalloonTip(2500, "ScoutLink", L.T("ScoutLink reste actif dans la zone de notification (raccourci de jeu disponible)."), Forms.ToolTipIcon.Info); }
         };
         Closed += (_, _) => Liberer();
         PreviewKeyDown += Raccourcis;
@@ -115,7 +115,7 @@ public sealed class FenetrePrincipale : Window, IDisposable
         var logo = U.Ligne(10,
             new Border { Width = 34, Height = 34, CornerRadius = new CornerRadius(9), Child = U.Icone(Ic.Trophee, 17, "AccentTexte").Centre() }.Fond("Accent"),
             U.Pile(0, new TextBlock { Text = "ScoutLink", FontSize = 18, FontWeight = FontWeights.Bold, FontFamily = Theme.PoliceTitre }.Couleur("Texte"),
-                      U.T("Observatoire du football", Theme.TailleXs, null, "Texte2")));
+                      U.T(L.T("Observatoire du football"), Theme.TailleXs, null, "Texte2")));
         logo.Margin = new Thickness(6, 0, 0, 22);
         p.Children.Add(logo);
 
@@ -133,19 +133,19 @@ public sealed class FenetrePrincipale : Window, IDisposable
             p.Children.Add(r);
         }
 
-        Section("Observatoire mondial");
-        Entree("accueil", Ic.Accueil, "Tableau de bord", "Ctrl+1", () => new PageAccueil());
-        Entree("classement", Ic.Monde, "Classement mondial", "Ctrl+2", () => new PageClassement());
-        Entree("alertes", VuesHistorique.Cloche, "Alertes", "", () => new PageAlertes());
+        Section(L.T("Observatoire mondial"));
+        Entree("accueil", Ic.Accueil, L.T("Tableau de bord"), "Ctrl+1", () => new PageAccueil());
+        Entree("classement", Ic.Monde, L.T("Classement mondial"), "Ctrl+2", () => new PageClassement());
+        Entree("alertes", VuesHistorique.Cloche, L.T("Alertes"), "", () => new PageAlertes());
         ((StackPanel)_nav["alertes"].Content).Children.Add(_compteurAlertes);
-        Entree("clubs", Ic.Trophee, "Clubs & championnats", "", () => new PageClubsCompetitions());
-        Entree("pepites", Ic.Etoile, "Pépites", "", () => new PagePepites());
-        Section("Mon scouting");
-        Entree("joueurs", Ic.Groupe, "Mes joueurs", "Ctrl+3", () => new PageJoueurs());
-        Entree("comparer", Ic.Comparer, "Comparer", "Ctrl+4", () => new PageComparer());
-        Entree("recherche", Ic.Web, "Recherche en ligne", "Ctrl+5", () => new PageRecherche());
-        Section("Jeu vidéo");
-        Entree("jeu", Ic.Manette, "Mode jeu & style", "Ctrl+6", () => new PageJeu());
+        Entree("clubs", Ic.Trophee, L.T("Clubs & championnats"), "", () => new PageClubsCompetitions());
+        Entree("pepites", Ic.Etoile, L.T("Pépites"), "", () => new PagePepites());
+        Section(L.T("Mon scouting"));
+        Entree("joueurs", Ic.Groupe, L.T("Mes joueurs"), "Ctrl+3", () => new PageJoueurs());
+        Entree("comparer", Ic.Comparer, L.T("Comparer"), "Ctrl+4", () => new PageComparer());
+        Entree("recherche", Ic.Web, L.T("Recherche en ligne"), "Ctrl+5", () => new PageRecherche());
+        Section(L.T("Jeu vidéo"));
+        Entree("jeu", Ic.Manette, L.T("Mode jeu & style"), "Ctrl+6", () => new PageJeu());
 
         var bas = new StackPanel { Margin = new Thickness(14, 6, 14, 14) };
         void EntreeBas(string cle, string glyphe, string texte, string raccourci, Func<PageBase> page)
@@ -160,14 +160,14 @@ public sealed class FenetrePrincipale : Window, IDisposable
             _nav[cle] = r;
             bas.Children.Add(r);
         }
-        EntreeBas("aide", Ic.Info, "Aide & visite guidée", "F1", () => new PageAide());
-        EntreeBas("parametres", Ic.Reglages, "Paramètres", "Ctrl+7", () => new PageParametres());
-        _boutonVoix = U.Bouton("Voix", BasculerVoix, "BoutonFantome", Ic.Micro);
+        EntreeBas("aide", Ic.Info, L.T("Aide & visite guidée"), "F1", () => new PageAide());
+        EntreeBas("parametres", Ic.Reglages, L.T("Paramètres"), "Ctrl+7", () => new PageParametres());
+        _boutonVoix = U.Bouton(L.T("Voix"), BasculerVoix, "BoutonFantome", Ic.Micro);
         _boutonVoix.HorizontalContentAlignment = HorizontalAlignment.Left;
-        _boutonVoix.ToolTip = "Commande vocale locale (Windows)";
-        var theme = U.BoutonIcone(Ic.Lune, "Basculer thème clair / sombre", BasculerTheme);
+        _boutonVoix.ToolTip = L.T("Commande vocale locale (Windows)");
+        var theme = U.BoutonIcone(Ic.Lune, L.T("Basculer thème clair / sombre"), BasculerTheme);
         bas.Children.Add(U.Grille("*,Auto", 0, _boutonVoix.Repere("nav.voix"), theme.Repere("nav.theme")).Marge(0, 6, 0, 0));
-        bas.Children.Add(U.T("Version " + Config.Version, Theme.TailleXs, null, "Texte2").Marge(12, 8, 0, 0));
+        bas.Children.Add(U.T(L.F("Version {0}", Config.Version), Theme.TailleXs, null, "Texte2").Marge(12, 8, 0, 0));
 
         // Le menu défile si la fenêtre est basse ; le bas (aide, paramètres, voix, thème) reste toujours visible.
         var g = new Grid();
@@ -188,14 +188,14 @@ public sealed class FenetrePrincipale : Window, IDisposable
     {
         var recherche = new Button { Padding = new Thickness(12, 7, 12, 7), MinWidth = 300 };
         recherche.Content = U.Grille("Auto,*,Auto", 0, U.Icone(Ic.Recherche, 14, "Texte2").Marge(0, 0, 10, 0),
-            U.T("Rechercher un joueur, une page…", Theme.TailleMd, null, "Texte2").Col(1),
+            U.T(L.T("Rechercher un joueur, une page…"), Theme.TailleMd, null, "Texte2").Col(1),
             U.Pastille("Ctrl+K", "Info").Col(2));
         recherche.HorizontalContentAlignment = HorizontalAlignment.Stretch;
         recherche.Click += (_, _) => Palette.Ouvrir(this);
         recherche.Repere("barre.recherche");
         _puceMonde.Repere("barre.donnees");
         _puceJeu.Repere("barre.jeu");
-        System.Windows.Automation.AutomationProperties.SetName(recherche, "Recherche globale (Ctrl+K)");
+        System.Windows.Automation.AutomationProperties.SetName(recherche, L.T("Recherche globale (Ctrl+K)"));
 
         _puceMonde.Cursor = Cursors.Hand;
         _puceMonde.MouseLeftButtonUp += (_, _) => Aller(() => new PageAccueil());
@@ -237,7 +237,7 @@ public sealed class FenetrePrincipale : Window, IDisposable
         {
             Journal.Erreur("Chargement de la page " + page.Titre, ex);
             if (_page == page)
-                page.Child = new Border { Padding = new Thickness(28), Child = U.Vide(Ic.Alerte, "Cette page n'a pas pu se charger", ex.Message, U.Bouton("Réessayer", Recharger, "BoutonPrimaire", Ic.Actualiser)) };
+                page.Child = new Border { Padding = new Thickness(28), Child = U.Vide(Ic.Alerte, L.T("Cette page n'a pas pu se charger"), ex.Message, U.Bouton(L.T("Réessayer"), Recharger, "BoutonPrimaire", Ic.Actualiser)) };
         }
     }
 
@@ -287,17 +287,17 @@ public sealed class FenetrePrincipale : Window, IDisposable
         var etat = ServiceMonde.Base.Existe ? ServiceMonde.Base.Meta() : new Dictionary<string, string>();
         UIElement contenu;
         if (ServiceMonde.EnCours)
-            contenu = U.Pastille("Import des données…", "Info", Ic.Actualiser);
+            contenu = U.Pastille(L.T("Import des données…"), "Info", Ic.Actualiser);
         else if (etat.TryGetValue("date_reference", out var d))
-            contenu = U.Pastille("Données réelles au " + d, "Accent", Ic.Monde);
+            contenu = U.Pastille(L.F("Données réelles au {0}", d), "Accent", Ic.Monde);
         else
-            contenu = U.Pastille("Données réelles : à télécharger", "Attention", Ic.Telecharger);
+            contenu = U.Pastille(L.T("Données réelles : à télécharger"), "Attention", Ic.Telecharger);
         _puceMonde.Child = contenu;
-        _puceMonde.ToolTip = "Observatoire mondial — cliquer pour ouvrir le tableau de bord";
+        _puceMonde.ToolTip = L.T("Observatoire mondial — cliquer pour ouvrir le tableau de bord");
 
         var jeu = ServiceJeu.Surveillance?.Actuel;
         _puceJeu.Child = jeu == null ? null : U.Pastille(jeu.Nom + " · " + ServiceJeu.Raccourci, "Info", Ic.Manette);
-        _puceJeu.ToolTip = jeu == null ? null : "Jeu détecté : appuyez sur " + ServiceJeu.Raccourci + " sur l'écran de statistiques de fin de match.";
+        _puceJeu.ToolTip = jeu == null ? null : L.F("Jeu détecté : appuyez sur {0} sur l'écran de statistiques de fin de match.", ServiceJeu.Raccourci);
     }
 
     // ------------------------------------------------------------------ démarrage et services système
@@ -353,7 +353,7 @@ public sealed class FenetrePrincipale : Window, IDisposable
     {
         ServiceAlertes.Notifier = (titre, msg) => Dispatcher.BeginInvoke(() =>
         {
-            if (IsActive) Notif.Info(titre + " — " + msg, "Voir", () => Aller(() => new PageAlertes()));
+            if (IsActive) Notif.Info(titre + " — " + msg, L.T("Voir"), () => Aller(() => new PageAlertes()));
             else if (_barre != null) { _ballonAlertes = true; _barre.ShowBalloonTip(6000, titre, msg, Forms.ToolTipIcon.Info); }
         });
         ServiceAlertes.Change += () => Dispatcher.BeginInvoke(MajCompteurAlertes);
@@ -373,7 +373,7 @@ public sealed class FenetrePrincipale : Window, IDisposable
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Journal.Erreur("Compteur d'alertes", ex); n = 0; }
         _compteurAlertes.Child = n > 0 ? U.Pastille(n > 99 ? "99+" : n.ToString(System.Globalization.CultureInfo.InvariantCulture), "Danger") : null;
         _compteurAlertes.Visibility = n > 0 ? Visibility.Visible : Visibility.Collapsed;
-        if (_nav.TryGetValue("alertes", out var r)) System.Windows.Automation.AutomationProperties.SetName(r, n > 0 ? $"Alertes, {n} non lue(s)" : "Alertes");
+        if (_nav.TryGetValue("alertes", out var r)) System.Windows.Automation.AutomationProperties.SetName(r, n > 0 ? L.F("Alertes, {0} non lue(s)", n) : L.T("Alertes"));
     }
 
     /// <summary>Démarre ou arrête la détection des jeux selon le réglage (appelé aussi quand il change).</summary>
@@ -393,7 +393,7 @@ public sealed class FenetrePrincipale : Window, IDisposable
             {
                 MajPuces();
                 _ballonAlertes = false;
-                _barre?.ShowBalloonTip(5000, j.Nom + " détecté", "Sur l'écran de statistiques de fin de match, appuyez sur " + ServiceJeu.Raccourci + " pour l'analyser.", Forms.ToolTipIcon.Info);
+                _barre?.ShowBalloonTip(5000, L.F("{0} détecté", j.Nom), L.F("Sur l'écran de statistiques de fin de match, appuyez sur {0} pour l'analyser.", ServiceJeu.Raccourci), Forms.ToolTipIcon.Info);
             });
             s.JeuArrete += _ => Dispatcher.BeginInvoke(MajPuces);
             ServiceJeu.Surveillance = s;
@@ -422,7 +422,7 @@ public sealed class FenetrePrincipale : Window, IDisposable
 
         _raccourci = new RaccourciGlobal(Forms.Keys.S, ctrl: true, shift: true);
         _raccourci.Presse += ServiceJeu.CaptureRaccourci;
-        ServiceJeu.Raccourci = "Ctrl+Maj+S";
+        ServiceJeu.Raccourci = L.T("Ctrl+Maj+S");
         ServiceJeu.RaccourciActif = _raccourci.Actif;
 
         _voix = new CommandeVocale((canal, donnees) => Dispatcher.BeginInvoke(() => TraiterVoix(donnees)));
@@ -469,7 +469,7 @@ public sealed class FenetrePrincipale : Window, IDisposable
     private void BasculerVoix()
     {
         if (_voix == null) return;
-        if (!_voix.Disponible) { Notif.Erreur(string.IsNullOrEmpty(_voix.Erreur) ? "Commande vocale indisponible sur ce PC." : _voix.Erreur); return; }
+        if (!_voix.Disponible) { Notif.Erreur(string.IsNullOrEmpty(_voix.Erreur) ? L.T("Commande vocale indisponible sur ce PC.") : _voix.Erreur); return; }
         if (_voix.Ecoute) _voix.Arreter(); else _voix.Demarrer();
         MajVoix();
     }
@@ -477,7 +477,7 @@ public sealed class FenetrePrincipale : Window, IDisposable
     private void MajVoix()
     {
         if (_boutonVoix == null || _voix == null) return;
-        ((TextBlock)((StackPanel)_boutonVoix.Content).Children[1]).Text = _voix.Ecoute ? "Écoute en cours…" : "Voix";
+        ((TextBlock)((StackPanel)_boutonVoix.Content).Children[1]).Text = _voix.Ecoute ? L.T("Écoute en cours…") : L.T("Voix");
         _boutonVoix.SetResourceReference(StyleProperty, _voix.Ecoute ? "BoutonPrimaire" : "BoutonFantome");
     }
 
@@ -495,7 +495,7 @@ public sealed class FenetrePrincipale : Window, IDisposable
         }
         string action = r.GetProperty("action").GetString() ?? "";
         string p = r.TryGetProperty("parametre", out var pp) && pp.ValueKind == JsonValueKind.String ? pp.GetString() ?? "" : "";
-        Notif.Info("Voix : " + (r.TryGetProperty("texte", out var tx) ? tx.GetString() : action));
+        Notif.Info(L.F("Voix : {0}", r.TryGetProperty("texte", out var tx) ? tx.GetString() : action));
         switch (action)
         {
             case "ouvrir":
@@ -525,7 +525,7 @@ public sealed class FenetrePrincipale : Window, IDisposable
                 var cibles = noms.Select(n => Depot.Tous().FirstOrDefault(j => IdentiteJoueur.MemeNom(j.Nom, n)) ??
                                               Depot.Tous().FirstOrDefault(j => IdentiteJoueur.Normaliser(j.Nom).Contains(IdentiteJoueur.Normaliser(n), StringComparison.Ordinal)))
                                  .Where(j => j != null).Select(j => j!).ToList();
-                if (cibles.Count == 0) { Notif.Erreur("Joueur introuvable : " + p.Replace('|', ' ')); break; }
+                if (cibles.Count == 0) { Notif.Erreur(L.F("Joueur introuvable : {0}", p.Replace('|', ' '))); break; }
                 if (action == "ouvrir-joueur") Aller(() => new PageFicheJoueur(cibles[0].Id));
                 else { PageComparer.Selection.Clear(); PageComparer.Selection.AddRange(cibles.Take(3).Select(c => c.Id)); Aller(() => new PageComparer()); }
                 break;

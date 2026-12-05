@@ -1,4 +1,5 @@
 using System.Globalization;
+using ScoutLink.Ui;
 
 /// <summary>
 /// Orchestration de l'Observatoire mondial : import en arrière-plan (une seule exécution à la fois),
@@ -18,8 +19,8 @@ public static class ServiceMonde
     public static Action<string, object?>? Emettre { get; set; }
 
     public static string Licence =>
-        "Données : transfermarkt-datasets (dcaribou, licence CC0) dérivées de Transfermarkt.com. " +
-        "Usage personnel d'analyse ; citez la source en cas de diffusion.";
+        L.T("Données : transfermarkt-datasets (dcaribou, licence CC0) dérivées de Transfermarkt.com. ") +
+        L.T("Usage personnel d'analyse ; citez la source en cas de diffusion.");
 
     /// <summary>Remplace la base (tests).</summary>
     public static void DefinirBase(BaseMonde b) => Base = b;
@@ -66,7 +67,7 @@ public static class ServiceMonde
     {
         if (!_unSeul.Wait(0)) return false;
         Silencieux = silencieux;
-        lock (_verrou) { _derniereErreur = ""; _progression = new ProgressionImport("demarrage", 0, "Préparation…"); }
+        lock (_verrou) { _derniereErreur = ""; _progression = new ProgressionImport("demarrage", 0, L.T("Préparation…")); }
         _ = Task.Run(async () =>
         {
             var progres = new Progress<ProgressionImport>(Rapporter);
@@ -78,10 +79,10 @@ public static class ServiceMonde
             {
                 string msg = ex switch
                 {
-                    HttpRequestException => "Téléchargement impossible : " + ex.Message,
-                    TaskCanceledException => "Téléchargement trop long : vérifiez votre connexion.",
+                    HttpRequestException => L.F("Téléchargement impossible : {0}", ex.Message),
+                    TaskCanceledException => L.T("Téléchargement trop long : vérifiez votre connexion."),
                     FileNotFoundException or InvalidDataException => ex.Message,
-                    _ => "Import impossible : " + ex.Message
+                    _ => L.F("Import impossible : {0}", ex.Message)
                 };
                 Journal.Erreur("Import Observatoire mondial", ex);
                 lock (_verrou) _derniereErreur = msg;
@@ -96,14 +97,14 @@ public static class ServiceMonde
     public static async Task<StatsImport?> ExecuterAsync(string? dossierLocal, IDepot depot, IProgress<ProgressionImport>? p, CancellationToken ct)
     {
         string dossier = dossierLocal ?? Emplacements.SousDossier(Path.Combine("monde", "sources"));
-        string source = dossierLocal != null ? "Dossier local : " + dossierLocal : Config.MondeUrlBase;
+        string source = dossierLocal != null ? L.F("Dossier local : {0}", dossierLocal) : Config.MondeUrlBase;
         if (dossierLocal == null)
         {
             bool change = await ImportMonde.TelechargerAsync(Config.MondeUrlBase, dossier, p, ct).ConfigureAwait(false);
             // ClubElo : étape facultative, un échec n'interrompt jamais l'import.
             if (Config.MondeClubElo)
             {
-                p?.Report(new ProgressionImport("telechargement", 44, "Force des clubs (ClubElo)…"));
+                p?.Report(new ProgressionImport("telechargement", 44, L.T("Force des clubs (ClubElo)…")));
                 try
                 {
                     int n = await ClubElo.TelechargerAsync(dossier, ct).ConfigureAwait(false);
@@ -138,8 +139,8 @@ public static class ServiceMonde
         int synchro = SynchroniserSuivis(depot);
         var alertes = ServiceAlertes.TraiterImport(Base, depot);
         p?.Report(new ProgressionImport("termine", 100,
-            $"{stats.Joueurs:N0} joueurs réels, {stats.Apparitions:N0} matchs analysés · {synchro} fiche(s) suivie(s) synchronisée(s)" +
-            (alertes.NouvellesAlertes > 0 ? $" · {alertes.NouvellesAlertes} nouvelle(s) alerte(s)." : ".")));
+            L.F("{0:N0} joueurs réels, {1:N0} matchs analysés · {2} fiche(s) suivie(s) synchronisée(s)", stats.Joueurs, stats.Apparitions, synchro) +
+            (alertes.NouvellesAlertes > 0 ? L.F(" · {0} nouvelle(s) alerte(s).", alertes.NouvellesAlertes) : ".")));
         return stats;
     }
 
@@ -190,7 +191,7 @@ public static class ServiceMonde
             {
                 Nom = j.Nom, Pays = j.Pays, Age = j.Age, Poste = j.Poste, Club = j.Club, Reel = true, Suivi = true,
                 IdExterne = idExterne, Photo = j.Photo,
-                Commentaires = { new Commentaire { Date = DateTime.Now.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture), Texte = "Suivi depuis l'Observatoire mondial (données réelles)." } }
+                Commentaires = { new Commentaire { Date = DateTime.Now.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture), Texte = L.T("Suivi depuis l'Observatoire mondial (données réelles).") } }
             });
         }
         else if (!existant.Suivi) existant = depot.Basculer(existant.Id) ?? existant;

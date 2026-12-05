@@ -1,3 +1,4 @@
+using ScoutLink.Ui;
 ﻿using System.Drawing;
 using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
@@ -39,10 +40,10 @@ public static class CaptureFenetre
     /// <summary>Codes de configuration (Config.JeuMethodeCapture) ↔ méthodes.</summary>
     public static readonly IReadOnlyList<(string Code, MethodeCapture Methode, string Libelle)> Methodes = new[]
     {
-        ("auto", MethodeCapture.Automatique, "Automatique (recommandé)"),
-        ("wgc", MethodeCapture.WindowsGraphicsCapture, "Windows.Graphics.Capture (jeux GPU, plein écran)"),
-        ("printwindow", MethodeCapture.PrintWindow, "PrintWindow (fenêtres classiques)"),
-        ("ecran", MethodeCapture.Ecran, "Écran (fenêtre visible)")
+        ("auto", MethodeCapture.Automatique, L.T("Automatique (recommandé)")),
+        ("wgc", MethodeCapture.WindowsGraphicsCapture, L.T("Windows.Graphics.Capture (jeux GPU, plein écran)")),
+        ("printwindow", MethodeCapture.PrintWindow, L.T("PrintWindow (fenêtres classiques)")),
+        ("ecran", MethodeCapture.Ecran, L.T("Écran (fenêtre visible)"))
     };
 
     public static MethodeCapture DepuisCode(string? code) =>
@@ -85,10 +86,10 @@ public static class CaptureFenetre
     /// <summary>Capture la fenêtre avec la méthode demandée ; renvoie aussi la méthode réellement utilisée.</summary>
     public static (Bitmap Image, MethodeCapture Methode) Capturer(IntPtr hwnd, MethodeCapture methode)
     {
-        if (hwnd == IntPtr.Zero) throw new InvalidOperationException("Aucune fenêtre au premier plan.");
-        if (IsIconic(hwnd)) throw new InvalidOperationException("La fenêtre du jeu est réduite : affichez l'écran de statistiques puis réessayez.");
+        if (hwnd == IntPtr.Zero) throw new InvalidOperationException(L.T("Aucune fenêtre au premier plan."));
+        if (IsIconic(hwnd)) throw new InvalidOperationException(L.T("La fenêtre du jeu est réduite : affichez l'écran de statistiques puis réessayez."));
         var zone = Limites(hwnd);
-        if (zone.Width < 40 || zone.Height < 40) throw new InvalidOperationException("Fenêtre trop petite pour être lue.");
+        if (zone.Width < 40 || zone.Height < 40) throw new InvalidOperationException(L.T("Fenêtre trop petite pour être lue."));
 
         var ordre = methode == MethodeCapture.Automatique
             ? OrdreAutomatique(CaptureGraphique.Disponible)
@@ -110,7 +111,7 @@ public static class CaptureFenetre
                     DerniereMethode = m;
                     return (image, m);
                 }
-                echecs.Add(Libelle(m) + " : image noire ou uniforme");
+                echecs.Add(L.F("{0} : image noire ou uniforme", Libelle(m)));
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
@@ -120,8 +121,8 @@ public static class CaptureFenetre
         }
         Journal.Info("Capture de fenêtre impossible — " + string.Join(" ; ", echecs));
         throw new InvalidOperationException(methode == MethodeCapture.Automatique
-            ? "Capture noire : passez le jeu en mode « fenêtré sans bordure » (le plein écran exclusif ou une protection anti-capture empêche la lecture)."
-            : $"La méthode « {Libelle(methode)} » n'a pas fourni d'image exploitable : choisissez « Automatique » dans les réglages du mode jeu.");
+            ? L.T("Capture noire : passez le jeu en mode « fenêtré sans bordure » (le plein écran exclusif ou une protection anti-capture empêche la lecture).")
+            : L.F("La méthode « {0} » n'a pas fourni d'image exploitable : choisissez « Automatique » dans les réglages du mode jeu.", Libelle(methode)));
     }
 
     /// <summary>Ordre d'essai du mode automatique : Windows.Graphics.Capture si disponible, puis PrintWindow, puis l'écran.</summary>
@@ -139,7 +140,7 @@ public static class CaptureFenetre
             try { ok = PrintWindow(hwnd, hdc, PW_RENDERFULLCONTENT); }
             finally { g.ReleaseHdc(hdc); }
         }
-        if (!ok) { image.Dispose(); throw new InvalidOperationException("PrintWindow a échoué."); }
+        if (!ok) { image.Dispose(); throw new InvalidOperationException(L.T("PrintWindow a échoué.")); }
         return image;
     }
 
@@ -199,12 +200,12 @@ public static class CaptureFenetre
         string donnees = base64;
         int virgule = donnees.IndexOf(',');
         if (donnees.StartsWith("data:", StringComparison.OrdinalIgnoreCase) && virgule > 0) donnees = donnees[(virgule + 1)..];
-        if (donnees.Length > octetsMax / 3 * 4 + 4) throw new InvalidDataException("Image trop volumineuse (15 Mo maximum).");
+        if (donnees.Length > octetsMax / 3 * 4 + 4) throw new InvalidDataException(L.T("Image trop volumineuse (15 Mo maximum)."));
         byte[] octets = Convert.FromBase64String(donnees);
         using var ms = new MemoryStream(octets);
         using var img = Image.FromStream(ms, useEmbeddedColorManagement: false, validateImageData: true);
-        if (img.Width < 40 || img.Height < 40) throw new InvalidDataException("Image trop petite.");
-        if ((long)img.Width * img.Height > 60_000_000) throw new InvalidDataException("Image trop grande.");
+        if (img.Width < 40 || img.Height < 40) throw new InvalidDataException(L.T("Image trop petite."));
+        if ((long)img.Width * img.Height > 60_000_000) throw new InvalidDataException(L.T("Image trop grande."));
         return new Bitmap(img);
     }
 }

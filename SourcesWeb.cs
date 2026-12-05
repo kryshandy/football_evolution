@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Globalization;
+using ScoutLink.Ui;
 
 /// <summary>Orchestre les connecteurs de données web : filtrage, délais, déduplication, statuts.</summary>
 public static class SourcesWeb
@@ -46,7 +47,7 @@ public static class SourcesWeb
         string? erreurSelection = null;
 
         if (!tout && selection.Count == 0)
-            erreurSelection = "Source inconnue ou désactivée : " + source;
+            erreurSelection = L.F("Source inconnue ou désactivée : {0}", source);
 
         foreach (var s in selection)
         {
@@ -72,7 +73,7 @@ public static class SourcesWeb
                 {
                     Source = s.Nom,
                     Ok = false,
-                    Erreur = "Délai dépassé pour la source " + s.Nom + "."
+                    Erreur = L.F("Délai dépassé pour la source {0}.", s.Nom)
                 };
             }
             catch (Exception ex)
@@ -82,7 +83,7 @@ public static class SourcesWeb
                 {
                     Source = s.Nom,
                     Ok = false,
-                    Erreur = "Erreur " + s.Nom + " : " + ex.Message
+                    Erreur = L.F("Erreur {0} : {1}", s.Nom, ex.Message)
                 };
             }
 

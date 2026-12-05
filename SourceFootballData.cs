@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using ScoutLink.Ui;
 
 /// <summary>Football-Data.org API : compétitions et joueurs (nécessite une clé gratuite).</summary>
 public class SourceFootballData : ISourceDonneesWeb
@@ -18,7 +19,7 @@ public class SourceFootballData : ISourceDonneesWeb
         try
         {
             if (!Active)
-                return new SourceResult { Source = Nom, Ok = false, Lus = 0, Ajoutes = 0, MisesAJour = 0, Erreurs = erreurs, Erreur = "Clé API Football-Data.org non configurée.", DateImport = DateTime.Now };
+                return new SourceResult { Source = Nom, Ok = false, Lus = 0, Ajoutes = 0, MisesAJour = 0, Erreurs = erreurs, Erreur = L.T("Clé API Football-Data.org non configurée."), DateImport = DateTime.Now };
 
             const string baseUrl = "https://api.football-data.org/v4";
             string url = $"{baseUrl}/competitions/{Uri.EscapeDataString(Config.FootballDataCompetition)}/matches?season={Config.FootballDataSaison}";
@@ -34,7 +35,7 @@ public class SourceFootballData : ISourceDonneesWeb
             }
 
             using var doc = JsonDocument.Parse(json);
-            if (!doc.RootElement.TryGetProperty("matches", out var matches)) return new SourceResult { Source = Nom, Ok = false, Lus = 0, Ajoutes = 0, Erreurs = erreurs, Erreur = "Aucun match retourné.", DateImport = DateTime.Now };
+            if (!doc.RootElement.TryGetProperty("matches", out var matches)) return new SourceResult { Source = Nom, Ok = false, Lus = 0, Ajoutes = 0, Erreurs = erreurs, Erreur = L.T("Aucun match retourné."), DateImport = DateTime.Now };
 
             var joueursVus = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var equipesVues = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -169,9 +170,9 @@ public class SourceFootballData : ISourceDonneesWeb
 
     private static string MessageErreur(Exception ex) => ex switch
     {
-        TaskCanceledException => "Délai dépassé lors de la connexion à Football-Data.org.",
-        HttpRequestException => "Connexion impossible à Football-Data.org (vérifiez la clé API).",
-        JsonException => "Réponse Football-Data.org invalide.",
-        _ => "Erreur Football-Data.org: " + ex.Message
+        TaskCanceledException => L.T("Délai dépassé lors de la connexion à Football-Data.org."),
+        HttpRequestException => L.T("Connexion impossible à Football-Data.org (vérifiez la clé API)."),
+        JsonException => L.T("Réponse Football-Data.org invalide."),
+        _ => L.F("Erreur Football-Data.org: {0}", ex.Message)
     };
 }

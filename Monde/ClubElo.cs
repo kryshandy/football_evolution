@@ -3,6 +3,7 @@ using System.Net;
 using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.Data.Sqlite;
+using ScoutLink.Ui;
 
 /// <summary>Cote Elo d'un club selon ClubElo (clubelo.com).</summary>
 public sealed record EloClub(string Nom, string Pays, double Elo, int Rang, string Slug = "");
@@ -76,7 +77,7 @@ public static class ClubElo
 
     private static async Task<string> Obtenir(string url, CancellationToken ct)
     {
-        if (!url.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("HTTPS obligatoire.");
+        if (!url.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException(L.T("HTTPS obligatoire."));
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         cts.CancelAfter(TimeSpan.FromSeconds(60));
         return await ConnexionWeb.Http.GetStringAsync(url, cts.Token).ConfigureAwait(false);

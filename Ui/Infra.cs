@@ -27,8 +27,8 @@ public abstract class PageBase : Border
         Child = defilant ? U.Defilant(interieur) : interieur;
     }
 
-    protected void Chargement(string message = "Chargement…") =>
-        Contenu(U.Pile(12, new ProgressBar { IsIndeterminate = true, Width = 220 }.Centre(), U.Sous(message).Centre()).Marge(0, 120, 0, 0));
+    protected void Chargement(string? message = null) =>
+        Contenu(U.Pile(12, new ProgressBar { IsIndeterminate = true, Width = 220 }.Centre(), U.Sous(message ?? L.T("Chargement…")).Centre()).Marge(0, 120, 0, 0));
 }
 
 /// <summary>Notifications non bloquantes (coin bas-droit), annoncées aux lecteurs d'écran.</summary>
@@ -69,7 +69,7 @@ public static class Notif
             ? U.Bouton(action, () => { Fermer(); surAction(); }, "BoutonFantome").Marge(8, 0, 0, 0)
             : new Border();
         var ligne = U.Grille("Auto,*,Auto,Auto", 0, U.Icone(icone, 16, cle).Marge(0, 0, 10, 0), texte, bouton,
-            U.BoutonIcone(Ic.Fermer, "Fermer la notification", Fermer));
+            U.BoutonIcone(Ic.Fermer, L.T("Fermer la notification"), Fermer));
         carte.Child = ligne;
         AutomationProperties.SetLiveSetting(carte, AutomationLiveSetting.Polite);
         AutomationProperties.SetName(carte, message);
@@ -120,25 +120,27 @@ public static class Dialogue
 {
     internal static Grid? Couche { get; set; }
 
-    public static Task<bool> Confirmer(string titre, string message, string ok = "Confirmer", bool danger = false)
+    public static Task<bool> Confirmer(string titre, string message, string? ok = null, bool danger = false)
     {
+        ok ??= L.T("Confirmer");
         var tcs = new TaskCompletionSource<bool>();
         Ouvrir(titre, U.T(message, Theme.TailleMd, null, "Texte2"), new[]
         {
             (ok, danger ? "BoutonDanger" : "BoutonPrimaire", (Func<bool>)(() => { tcs.TrySetResult(true); return true; })),
-            ("Annuler", "", () => { tcs.TrySetResult(false); return true; })
+            (L.T("Annuler"), "", () => { tcs.TrySetResult(false); return true; })
         }, () => tcs.TrySetResult(false));
         return tcs.Task;
     }
 
-    public static Task<string?> Saisir(string titre, string libelle, string valeur = "", string ok = "Enregistrer")
+    public static Task<string?> Saisir(string titre, string libelle, string valeur = "", string? ok = null)
     {
+        ok ??= L.T("Enregistrer");
         var tcs = new TaskCompletionSource<string?>();
         var champ = U.Champ(libelle, valeur);
         Ouvrir(titre, U.Etiquette(libelle, champ), new[]
         {
             (ok, "BoutonPrimaire", (Func<bool>)(() => { tcs.TrySetResult(champ.Text.Trim()); return true; })),
-            ("Annuler", "", () => { tcs.TrySetResult(null); return true; })
+            (L.T("Annuler"), "", () => { tcs.TrySetResult(null); return true; })
         }, () => tcs.TrySetResult(null), champ);
         return tcs.Task;
     }

@@ -1,4 +1,5 @@
 using System.Globalization;
+using ScoutLink.Ui;
 
 /// <summary>Verdict de la comparaison entre la note d'un jeu et l'indice de forme réel.</summary>
 public enum VerdictJeu { Indetermine, SousNote, Coherent, SurNote }
@@ -26,7 +27,7 @@ public static class NoteJeuVsReel
     public static int EtoilesVersCapacite(double etoiles) =>
         (int)Math.Round(Math.Clamp(etoiles, 0.5, 5) * 40, MidpointRounding.AwayFromZero);
 
-    public static string NomJeu(string? jeu) => jeu == "FM" ? "Football Manager" : "EA SPORTS FC";
+    public static string NomJeu(string? jeu) => jeu == "FM" ? L.T("Football Manager") : L.T("EA SPORTS FC");
 
     /// <summary>Convertit une note de jeu en équivalent d'indice de forme (0-100).</summary>
     public static int VersIndice(string? jeu, int note)
@@ -44,8 +45,8 @@ public static class NoteJeuVsReel
     }
 
     public static string Regle(string? jeu) => jeu == "FM"
-        ? $"Football Manager : capacité actuelle {FmMin} = indice 0, {FmMax} = indice 100 (interpolation linéaire). Étoiles : 1 étoile = 40 points de capacité."
-        : $"EA SPORTS FC : note générale {EaMin} = indice 0, {EaMax} = indice 100 (interpolation linéaire).";
+        ? L.F("Football Manager : capacité actuelle {0} = indice 0, {1} = indice 100 (interpolation linéaire). Étoiles : 1 étoile = 40 points de capacité.", FmMin, FmMax)
+        : L.F("EA SPORTS FC : note générale {0} = indice 0, {1} = indice 100 (interpolation linéaire).", EaMin, EaMax);
 
     public static VerdictJeu Verdict(int equivalentIndice, int formeReelle)
     {
@@ -58,10 +59,10 @@ public static class NoteJeuVsReel
 
     public static string LibelleVerdict(VerdictJeu v) => v switch
     {
-        VerdictJeu.SousNote => "Sous-noté dans le jeu",
-        VerdictJeu.SurNote => "Sur-noté dans le jeu",
-        VerdictJeu.Coherent => "Cohérent",
-        _ => "Indéterminé"
+        VerdictJeu.SousNote => L.T("Sous-noté dans le jeu"),
+        VerdictJeu.SurNote => L.T("Sur-noté dans le jeu"),
+        VerdictJeu.Coherent => L.T("Cohérent"),
+        _ => L.T("Indéterminé")
     };
 
     public static ComparaisonJeu Comparer(NoteJeu n, int formeReelle)
@@ -72,10 +73,10 @@ public static class NoteJeuVsReel
         string signe = ecart.ToString("+0;-0;0", CultureInfo.InvariantCulture);
         string detail = verdict switch
         {
-            VerdictJeu.Indetermine => "la forme réelle n'est pas connue : suivez le joueur depuis l'Observatoire pour la comparer.",
-            VerdictJeu.SousNote => $"le jeu le note moins bien que sa forme réelle ne le suggère ({signe} pts).",
-            VerdictJeu.SurNote => $"le jeu le note mieux que sa forme réelle ne le suggère ({signe} pts).",
-            _ => "la note du jeu est en phase avec sa forme réelle."
+            VerdictJeu.Indetermine => L.T("la forme réelle n'est pas connue : suivez le joueur depuis l'Observatoire pour la comparer."),
+            VerdictJeu.SousNote => L.F("le jeu le note moins bien que sa forme réelle ne le suggère ({0} pts).", signe),
+            VerdictJeu.SurNote => L.F("le jeu le note mieux que sa forme réelle ne le suggère ({0} pts).", signe),
+            _ => L.T("la note du jeu est en phase avec sa forme réelle.")
         };
         return new ComparaisonJeu(n, NomJeu(n.Jeu), eq, formeReelle, ecart, verdict, LibelleVerdict(verdict) + " : " + detail);
     }

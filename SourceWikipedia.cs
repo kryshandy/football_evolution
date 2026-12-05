@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using AngleSharp.Dom;
 using AngleSharp.Html.Parser;
+using ScoutLink.Ui;
 
 /// <summary>Scraping de Wikipedia (Golden Boy) via AngleSharp, sélecteurs CSS défensifs.</summary>
 public class SourceWikipedia : ISourceDonneesWeb
@@ -142,8 +143,8 @@ public class SourceWikipedia : ISourceDonneesWeb
 
     private static string MessageErreur(Exception ex) => ex switch
     {
-        TaskCanceledException => "Délai dépassé lors de la connexion à Wikipedia.",
-        HttpRequestException => "Connexion impossible à Wikipedia.",
-        _ => "Erreur Wikipedia: " + ex.Message
+        TaskCanceledException => L.T("Délai dépassé lors de la connexion à Wikipedia."),
+        HttpRequestException => L.T("Connexion impossible à Wikipedia."),
+        _ => L.F("Erreur Wikipedia: {0}", ex.Message)
     };
 }

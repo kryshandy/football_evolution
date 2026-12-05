@@ -6,6 +6,7 @@ using System.Linq;
 using System.Net;
 using System.Text.Json;
 using System.Threading;
+using ScoutLink.Ui;
 
 /// <summary>Routage des demandes de l'interface. Aucun serveur HTTP n'est nécessaire.</summary>
 public static class Serveur
@@ -38,7 +39,7 @@ public static class Serveur
             message = "";
             return true;
         }
-        message = string.Join(" ", resultats.Select(r => r.ErrorMessage).Where(m => m != null));
+        message = string.Join(" ", resultats.Select(r => r.ErrorMessage).Where(m => m != null).Select(m => L.T(m!)));
         return false;
     }
 

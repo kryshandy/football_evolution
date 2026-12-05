@@ -1,3 +1,4 @@
+using ScoutLink.Ui;
 ﻿using System.Drawing;
 using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
@@ -68,9 +69,9 @@ public static class CaptureGraphique
     /// <summary>Capture la fenêtre <paramref name="hwnd"/>. Lève une exception si l'API échoue ou n'envoie aucune trame.</summary>
     public static Bitmap Capturer(IntPtr hwnd, int delaiMaxMs = 2000)
     {
-        if (hwnd == IntPtr.Zero) throw new ArgumentException("Fenêtre invalide.", nameof(hwnd));
+        if (hwnd == IntPtr.Zero) throw new ArgumentException(L.T("Fenêtre invalide."), nameof(hwnd));
         if (!Disponible || !OperatingSystem.IsWindowsVersionAtLeast(10, 0, 18362))
-            throw new PlatformNotSupportedException("Windows.Graphics.Capture n'est pas disponible sur ce système.");
+            throw new PlatformNotSupportedException(L.T("Windows.Graphics.Capture n'est pas disponible sur ce système."));
 
         IDirect3DDevice? device = null;
         GraphicsCaptureItem? item = null;
@@ -81,7 +82,7 @@ public static class CaptureGraphique
             device = CreerDevice();
             item = CreerItem(hwnd);
             var taille = item.Size;
-            if (taille.Width < 1 || taille.Height < 1) throw new InvalidOperationException("Fenêtre sans surface capturable.");
+            if (taille.Width < 1 || taille.Height < 1) throw new InvalidOperationException(L.T("Fenêtre sans surface capturable."));
 
             pool = Direct3D11CaptureFramePool.CreateFreeThreaded(device, DirectXPixelFormat.B8G8R8A8UIntNormalized, 1, taille);
             session = pool.CreateCaptureSession(item);
@@ -98,7 +99,7 @@ public static class CaptureGraphique
                     using var surface = trame.Surface;
                     return CopierTrame(surface, Math.Min(contenu.Width, taille.Width), Math.Min(contenu.Height, taille.Height));
                 }
-                if (Environment.TickCount64 > limite) throw new TimeoutException("Aucune image reçue de Windows.Graphics.Capture.");
+                if (Environment.TickCount64 > limite) throw new TimeoutException(L.T("Aucune image reçue de Windows.Graphics.Capture."));
                 Thread.Sleep(10);
             }
         }
@@ -170,7 +171,7 @@ public static class CaptureGraphique
     {
         using var logiciel = SoftwareBitmap.CreateCopyFromSurfaceAsync(surface, BitmapAlphaMode.Premultiplied).AsTask().GetAwaiter().GetResult();
         int l = Math.Min(largeur, logiciel.PixelWidth), h = Math.Min(hauteur, logiciel.PixelHeight);
-        if (l < 1 || h < 1) throw new InvalidOperationException("Trame vide.");
+        if (l < 1 || h < 1) throw new InvalidOperationException(L.T("Trame vide."));
 
         int debut, pas;
         using (var tampon = logiciel.LockBuffer(BitmapBufferAccessMode.Read))

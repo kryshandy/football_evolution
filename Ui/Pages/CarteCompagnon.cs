@@ -46,8 +46,8 @@ public sealed class CarteCompagnon : Border
         var s = CompagnonMobile.Serveur;
         if (s is not { EnMarche: true }) return;
         var t = s.TempsRestant;
-        _restant.Text = $"Arrêt automatique dans {(int)t.TotalMinutes:00}:{t.Seconds:00}";
-        _photos.Text = s.PhotosRecues == 0 ? "Aucune photo reçue" : s.PhotosRecues == 1 ? "1 photo reçue" : $"{s.PhotosRecues} photos reçues";
+        _restant.Text = L.F("Arrêt automatique dans {0:00}:{1:00}", (int)t.TotalMinutes, t.Seconds);
+        _photos.Text = s.PhotosRecues == 0 ? L.T("Aucune photo reçue") : s.PhotosRecues == 1 ? L.T("1 photo reçue") : L.F("{0} photos reçues", s.PhotosRecues);
     }
 
     private void Reconstruire()
@@ -55,9 +55,9 @@ public sealed class CarteCompagnon : Border
         var serveur = CompagnonMobile.Serveur;
         _affichageEnMarche = serveur is { EnMarche: true };
         var contenu = U.Pile(14,
-            U.Ligne(10, U.Icone(Ic.Camera, 20, "Accent"), U.Section("Compagnon mobile (console, mobile)")),
-            U.Sous("Photographiez l'écran de stats avec votre téléphone : la photo est envoyée à ScoutLink sur votre réseau local (Wi-Fi), lue par l'OCR du PC, puis ajoutée comme une image importée."),
-            U.T("À utiliser uniquement sur un réseau privé de confiance (domicile).", Theme.TailleSm, FontWeights.SemiBold, "Attention"),
+            U.Ligne(10, U.Icone(Ic.Camera, 20, "Accent"), U.Section(L.T("Compagnon mobile (console, mobile)"))),
+            U.Sous(L.T("Photographiez l'écran de stats avec votre téléphone : la photo est envoyée à ScoutLink sur votre réseau local (Wi-Fi), lue par l'OCR du PC, puis ajoutée comme une image importée.")),
+            U.T(L.T("À utiliser uniquement sur un réseau privé de confiance (domicile)."), Theme.TailleSm, FontWeights.SemiBold, "Attention"),
             _affichageEnMarche ? Actif(serveur!) : Inactif(),
             Explications());
         var carte = U.Carte(contenu, 20);
@@ -69,52 +69,52 @@ public sealed class CarteCompagnon : Border
         _interfaces = CompagnonMobile.Interfaces();
         if (_choix == null || !_interfaces.Any(i => i.Adresse.Equals(_choix.Adresse))) _choix = _interfaces.Count > 0 ? _interfaces[0] : null;
         if (_interfaces.Count == 0)
-            return U.T("Aucun réseau local privé détecté. Connectez le PC au même Wi-Fi ou au même réseau que le téléphone, puis revenez ici.", Theme.TailleSm, null, "Attention");
+            return U.T(L.T("Aucun réseau local privé détecté. Connectez le PC au même Wi-Fi ou au même réseau que le téléphone, puis revenez ici."), Theme.TailleSm, null, "Attention");
 
         var liste = U.Liste(_interfaces.Select(i => new U.Choix(i.Adresse.ToString(), i.ToString())), _choix!.Adresse.ToString(),
             v => _choix = _interfaces.First(i => i.Adresse.ToString() == v), 330);
         return U.Pile(10,
-            _interfaces.Count > 1 ? U.Etiquette("Réseau à utiliser", liste) : U.Sous($"Réseau : {_choix}"),
+            _interfaces.Count > 1 ? U.Etiquette(L.T("Réseau à utiliser"), liste) : U.Sous(L.F("Réseau : {0}", _choix)),
             U.Ligne(10,
-                U.Bouton("Démarrer le compagnon", Demarrer, "BoutonPrimaire", Ic.Lien),
-                U.Pastille("Désactivé", "Texte2")),
-            U.Sous("Le serveur n'est jamais lancé automatiquement : il écoute uniquement sur l'adresse choisie, avec un lien secret renouvelé à chaque démarrage."));
+                U.Bouton(L.T("Démarrer le compagnon"), Demarrer, "BoutonPrimaire", Ic.Lien),
+                U.Pastille(L.T("Désactivé"), "Texte2")),
+            U.Sous(L.T("Le serveur n'est jamais lancé automatiquement : il écoute uniquement sur l'adresse choisie, avec un lien secret renouvelé à chaque démarrage.")));
     }
 
     private Grid Actif(ServeurCompagnon s)
     {
         string url = s.Url;
         MajCompteurs();
-        var champ = U.Champ("Adresse du compagnon", url, 360);
+        var champ = U.Champ(L.T("Adresse du compagnon"), url, 360);
         champ.IsReadOnly = true;
         var qr = new Border
         {
             Background = Brushes.White, CornerRadius = new CornerRadius(10), Padding = new Thickness(6), HorizontalAlignment = HorizontalAlignment.Left,
             Child = new Image { Source = CodeQr(url), Width = 240, Height = 240, Stretch = Stretch.Uniform, SnapsToDevicePixels = true }
         };
-        System.Windows.Automation.AutomationProperties.SetName(qr, "QR code à scanner avec le téléphone");
+        System.Windows.Automation.AutomationProperties.SetName(qr, L.T("QR code à scanner avec le téléphone"));
         var droite = U.Pile(10,
-            U.Pastille("Actif", "Accent", Ic.Valider).Gauche(),
-            U.Sous("Scannez le QR code avec l'appareil photo du téléphone (connecté au même Wi-Fi), ou saisissez l'adresse :"),
+            U.Pastille(L.T("Actif"), "Accent", Ic.Valider).Gauche(),
+            U.Sous(L.T("Scannez le QR code avec l'appareil photo du téléphone (connecté au même Wi-Fi), ou saisissez l'adresse :")),
             champ,
             U.Ligne(10,
-                U.Bouton("Copier l'adresse", () =>
+                U.Bouton(L.T("Copier l'adresse"), () =>
                 {
                     // Le presse-papiers peut être verrouillé un instant par une autre application.
-                    try { Clipboard.SetText(url); Notif.Info("Adresse copiée."); }
-                    catch (System.Runtime.InteropServices.COMException ex) { Journal.Erreur("Presse-papiers occupé", ex); Notif.Erreur("Presse-papiers occupé : réessayez."); }
+                    try { Clipboard.SetText(url); Notif.Info(L.T("Adresse copiée.")); }
+                    catch (System.Runtime.InteropServices.COMException ex) { Journal.Erreur("Presse-papiers occupé", ex); Notif.Erreur(L.T("Presse-papiers occupé : réessayez.")); }
                 }, "", Ic.Lien),
-                U.Bouton("Arrêter", () => { CompagnonMobile.Arreter(); Reconstruire(); }, "BoutonFantome", Ic.Fermer)),
+                U.Bouton(L.T("Arrêter"), () => { CompagnonMobile.Arreter(); Reconstruire(); }, "BoutonFantome", Ic.Fermer)),
             _restant, _photos);
         return U.Grille("Auto,*", 20, qr, droite.Col(1));
     }
 
     private static StackPanel Explications() => U.Pile(8,
         U.Grille("*,*,*", 14,
-            Etape("1", "Démarrez", "Cliquez sur « Démarrer le compagnon » et laissez la fenêtre ouverte."),
-            Etape("2", "Scannez", "Ouvrez l'appareil photo du téléphone sur le QR code, puis touchez le lien."),
-            Etape("3", "Photographiez", "Prenez l'écran de stats en photo et envoyez : les stats s'affichent ici et sur le téléphone.")),
-        U.T("Pare-feu Windows : à la première utilisation, Windows peut demander d'autoriser ScoutLink. Cochez « Réseaux privés » uniquement (décochez « Réseaux publics »), puis « Autoriser l'accès ». ScoutLink ne modifie jamais le pare-feu lui-même. Seuls les appareils du même sous-réseau sont acceptés. Le compagnon s'arrête seul après 15 minutes sans activité, au plus tard 60 minutes après le démarrage, et à la fermeture de l'application ; seules les photos JPEG et PNG (15 Mo maximum) sont acceptées.",
+            Etape("1", L.T("Démarrez"), L.T("Cliquez sur « Démarrer le compagnon » et laissez la fenêtre ouverte.")),
+            Etape("2", L.T("Scannez"), L.T("Ouvrez l'appareil photo du téléphone sur le QR code, puis touchez le lien.")),
+            Etape("3", L.T("Photographiez"), L.T("Prenez l'écran de stats en photo et envoyez : les stats s'affichent ici et sur le téléphone."))),
+        U.T(L.T("Pare-feu Windows : à la première utilisation, Windows peut demander d'autoriser ScoutLink. Cochez « Réseaux privés » uniquement (décochez « Réseaux publics »), puis « Autoriser l'accès ». ScoutLink ne modifie jamais le pare-feu lui-même. Seuls les appareils du même sous-réseau sont acceptés. Le compagnon s'arrête seul après 15 minutes sans activité, au plus tard 60 minutes après le démarrage, et à la fermeture de l'application ; seules les photos JPEG et PNG (15 Mo maximum) sont acceptées."),
             Theme.TailleSm, null, "Texte2"));
 
     private static Grid Etape(string n, string titre, string texte) => U.Grille("Auto,*", 10,
@@ -131,7 +131,7 @@ public sealed class CarteCompagnon : Border
         catch (Exception ex) when (ex is System.Net.Sockets.SocketException or ArgumentException)
         {
             Journal.Erreur("Démarrage du compagnon mobile", ex);
-            Notif.Erreur("Impossible de démarrer le compagnon : " + ex.Message);
+            Notif.Erreur(L.F("Impossible de démarrer le compagnon : {0}", ex.Message));
         }
     }
 

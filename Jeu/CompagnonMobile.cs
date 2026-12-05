@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
+using ScoutLink.Ui;
 
 /// <summary>Interface réseau locale proposée pour le compagnon mobile.</summary>
 public sealed record InterfaceReseau(string Nom, IPAddress Adresse, IPAddress? Masque = null, bool Passerelle = false)
@@ -67,7 +68,7 @@ public static class CompagnonMobile
     {
         var adresse = interfaceReseau.Adresse;
         if (!ServeurCompagnon.EstReseauPrive(adresse) || adresse.AddressFamily != AddressFamily.InterNetwork)
-            throw new ArgumentException("Seule une adresse IPv4 de réseau local privé est autorisée.", nameof(interfaceReseau));
+            throw new ArgumentException(L.T("Seule une adresse IPv4 de réseau local privé est autorisée."), nameof(interfaceReseau));
         lock (_verrou)
         {
             _serveur?.Dispose();
@@ -93,7 +94,7 @@ public static class CompagnonMobile
     /// <summary>Photo reçue : décodage borné, puis exactement le chemin de l'import d'image du Mode jeu.</summary>
     internal static async Task<ResultatPhoto> TraiterPhotoAsync(byte[] octets, TypeImageCompagnon type, CancellationToken ct)
     {
-        if (!OcrEcran.Disponible) return ResultatPhoto.Erreur("La lecture OCR n'est pas disponible sur le PC (module de langue Windows manquant).");
+        if (!OcrEcran.Disponible) return ResultatPhoto.Erreur(L.T("La lecture OCR n'est pas disponible sur le PC (module de langue Windows manquant)."));
         Bitmap image;
         try
         {
@@ -102,15 +103,15 @@ public static class CompagnonMobile
             if (!DimensionsImageCompagnon.Acceptable(larg, haut)) return ResultatPhoto.Erreur("Image trop grande en nombre de pixels.");
             using var flux = new MemoryStream(octets, false);
             using var brut = new Bitmap(flux);
-            if (!DimensionsImageCompagnon.Acceptable(brut.Width, brut.Height)) return ResultatPhoto.Erreur("Image trop grande en nombre de pixels.");
+            if (!DimensionsImageCompagnon.Acceptable(brut.Width, brut.Height)) return ResultatPhoto.Erreur(L.T("Image trop grande en nombre de pixels."));
             image = new Bitmap(brut); // copie détachée du flux
         }
         catch (Exception ex) when (ex is ArgumentException or System.Runtime.InteropServices.ExternalException or OutOfMemoryException)
         {
-            return ResultatPhoto.Erreur("Cette photo n'a pas pu être lue (fichier corrompu ?).");
+            return ResultatPhoto.Erreur(L.T("Cette photo n'a pas pu être lue (fichier corrompu ?)."));
         }
         if (ct.IsCancellationRequested) { image.Dispose(); ct.ThrowIfCancellationRequested(); }
-        ServiceJeu.Notifier?.Invoke("Photo reçue du téléphone", "Lecture des statistiques en cours…");
+        ServiceJeu.Notifier?.Invoke(L.T("Photo reçue du téléphone"), L.T("Lecture des statistiques en cours…"));
         using (image)
         {
             var c = await ServiceJeu.TraiterAsync(image, ServiceJeu.Surveillance?.Actuel?.Nom ?? "EA FC", "mobile", Cote()).ConfigureAwait(false);
@@ -121,12 +122,12 @@ public static class CompagnonMobile
     /// <summary>Résumé lisible sur le téléphone à partir de la capture produite par ServiceJeu.</summary>
     public static ResultatPhoto Resumer(CaptureJeu c)
     {
-        if (c.Erreur != null || c.Analyse == null) return ResultatPhoto.Erreur(c.Erreur ?? "Lecture impossible.");
+        if (c.Erreur != null || c.Analyse == null) return ResultatPhoto.Erreur(c.Erreur ?? L.T("Lecture impossible."));
         var a = c.Analyse;
-        var fr = CultureInfo.GetCultureInfo("fr-FR");
+        var fr = L.Culture;
         var stats = a.Stats.Take(14).Select(kv => new StatPhoto(kv.Key, kv.Value.ToString("0.#", fr))).ToList();
         if (!a.Ok || stats.Count == 0)
-            return ResultatPhoto.Erreur("Aucune statistique reconnue. Rapprochez-vous de l'écran, évitez les reflets et cadrez tout le tableau.");
-        return new ResultatPhoto(true, "Statistiques reconnues.", a.Confiance, c.Enregistree, StyleJeuEvaluator.Resume(a.Indicateurs), stats);
+            return ResultatPhoto.Erreur(L.T("Aucune statistique reconnue. Rapprochez-vous de l'écran, évitez les reflets et cadrez tout le tableau."));
+        return new ResultatPhoto(true, L.T("Statistiques reconnues."), a.Confiance, c.Enregistree, StyleJeuEvaluator.Resume(a.Indicateurs), stats);
     }
 }
