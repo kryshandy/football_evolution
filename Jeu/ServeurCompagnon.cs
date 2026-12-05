@@ -48,6 +48,57 @@ public static class ValidationImageCompagnon
     }
 }
 
+/// <summary>Lecture des dimensions d'une image depuis son en-tête (PNG IHDR, JPEG SOF), sans la décoder.</summary>
+public static class DimensionsImageCompagnon
+{
+    public const long PixelsMax = 24_000_000;
+    public const int CoteMax = 8192;
+
+    /// <summary>Lit largeur/hauteur ; faux pour tout autre format, en-tête tronqué ou dimensions nulles.</summary>
+    public static bool TryLire(ReadOnlySpan<byte> o, out int largeur, out int hauteur)
+    {
+        largeur = hauteur = 0;
+        var type = ValidationImageCompagnon.Detecter(o);
+        if (type == TypeImageCompagnon.Png)
+        {
+            // signature (8) + longueur (4) + « IHDR » (4) + largeur (4) + hauteur (4)
+            if (o.Length < 24 || !o.Slice(12, 4).SequenceEqual("IHDR"u8)) return false;
+            uint w = System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(o.Slice(16, 4));
+            uint h = System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(o.Slice(20, 4));
+            if (w == 0 || h == 0 || w > int.MaxValue || h > int.MaxValue) return false;
+            largeur = (int)w; hauteur = (int)h;
+            return true;
+        }
+        if (type == TypeImageCompagnon.Jpeg)
+        {
+            int i = 2;
+            while (i + 3 < o.Length)
+            {
+                if (o[i] != 0xFF) return false;
+                byte m = o[i + 1];
+                if (m == 0xFF) { i++; continue; } // octets de remplissage
+                if (m == 0x01 || (m >= 0xD0 && m <= 0xD8)) { i += 2; continue; } // marqueurs sans longueur
+                if (m == 0xD9 || m == 0xDA) return false; // fin / début des données : aucun SOF rencontré
+                int lg = (o[i + 2] << 8) | o[i + 3];
+                if (lg < 2) return false;
+                bool sof = m is >= 0xC0 and <= 0xCF && m is not (0xC4 or 0xC8 or 0xCC);
+                if (sof)
+                {
+                    if (i + 9 > o.Length) return false;
+                    hauteur = (o[i + 5] << 8) | o[i + 6];
+                    largeur = (o[i + 7] << 8) | o[i + 8];
+                    return largeur > 0 && hauteur > 0;
+                }
+                i += 2 + lg;
+            }
+        }
+        return false;
+    }
+
+    public static bool Acceptable(int largeur, int hauteur) =>
+        largeur > 0 && hauteur > 0 && largeur <= CoteMax && hauteur <= CoteMax && (long)largeur * hauteur <= PixelsMax;
+}
+
 /// <summary>Limiteur de débit à fenêtre glissante par clé (adresse IP), horloge injectable.</summary>
 public sealed class LimiteurDebit
 {
@@ -59,12 +110,25 @@ public sealed class LimiteurDebit
 
     public LimiteurDebit(int max, TimeSpan fenetre, Func<DateTimeOffset> horloge) { _max = max; _fenetre = fenetre; _horloge = horloge; }
 
+    /// <summary>Nombre de clés suivies (pour les tests).</summary>
+    public int Taille { get { lock (_verrou) return _historique.Count; } }
+
+    /// <summary>Évince les clés dont toutes les requêtes ont quitté la fenêtre ; si la borne reste dépassée, évince les plus anciennes.</summary>
+    private void Purger(DateTimeOffset now)
+    {
+        foreach (var cle in _historique.Where(kv => kv.Value.Count == 0 || now - kv.Value.Last() >= _fenetre).Select(kv => kv.Key).ToList())
+            _historique.Remove(cle);
+        if (_historique.Count <= 500) return;
+        foreach (var cle in _historique.OrderBy(kv => kv.Value.Last()).Take(_historique.Count - 400).Select(kv => kv.Key).ToList())
+            _historique.Remove(cle);
+    }
+
     public bool Autoriser(string cle)
     {
         var now = _horloge();
         lock (_verrou)
         {
-            if (_historique.Count > 500) _historique.Clear(); // borne mémoire (réseau local : très improbable)
+            if (_historique.Count > 500) Purger(now);
             if (!_historique.TryGetValue(cle, out var q)) _historique[cle] = q = new Queue<DateTimeOffset>();
             while (q.Count > 0 && now - q.Peek() >= _fenetre) q.Dequeue();
             if (q.Count >= _max) return false;
@@ -85,11 +149,17 @@ public sealed class ServeurCompagnon : IDisposable
     public const int TailleMax = 15 * 1024 * 1024;
     private const int MaxEntetes = 8192;
     private const int MaxConnexions = 8;
+    private const int MaxParIp = 4;
+    private static readonly TimeSpan DelaiEntetes = TimeSpan.FromSeconds(5);
+    public static readonly TimeSpan DureeMaxDefaut = TimeSpan.FromMinutes(60);
 
     private readonly IPAddress _ip;
     private readonly int _portDemande;
     private readonly Func<DateTimeOffset> _horloge;
     private readonly TimeSpan _inactivite;
+    private readonly TimeSpan _dureeMax;
+    private readonly IPAddress? _masque;
+    private readonly Dictionary<IPAddress, int> _parIp = new();
     private readonly Func<byte[], TypeImageCompagnon, CancellationToken, Task<ResultatPhoto>> _traiter;
     private readonly SemaphoreSlim _connexions = new(MaxConnexions);
     private readonly SemaphoreSlim _analyse = new(1); // l'OCR est lourd : une photo à la fois
@@ -100,15 +170,17 @@ public sealed class ServeurCompagnon : IDisposable
     private CancellationTokenSource? _cts;
     private Timer? _minuteur;
     private DateTimeOffset _derniereActivite;
+    private DateTimeOffset _debut;
     private int _photos;
     private int _arrete = 1;
     private volatile string _jeton = "";
 
     public ServeurCompagnon(IPAddress ip, int port, Func<byte[], TypeImageCompagnon, CancellationToken, Task<ResultatPhoto>> traiter,
-        TimeSpan? inactivite = null, Func<DateTimeOffset>? horloge = null)
+        TimeSpan? inactivite = null, Func<DateTimeOffset>? horloge = null, IPAddress? masque = null, TimeSpan? dureeMax = null)
     {
-        _ip = ip; _portDemande = port; _traiter = traiter;
+        _ip = ip; _portDemande = port; _traiter = traiter; _masque = masque;
         _inactivite = inactivite ?? TimeSpan.FromMinutes(15);
+        _dureeMax = dureeMax ?? DureeMaxDefaut;
         _horloge = horloge ?? (() => DateTimeOffset.UtcNow);
         _limiteGlobal = new LimiteurDebit(120, TimeSpan.FromMinutes(1), _horloge);
         _limiteUpload = new LimiteurDebit(12, TimeSpan.FromMinutes(1), _horloge);
@@ -119,7 +191,7 @@ public sealed class ServeurCompagnon : IDisposable
     public bool EnMarche => Volatile.Read(ref _arrete) == 0;
     public int PhotosRecues => Volatile.Read(ref _photos);
     public string Url => $"http://{_ip}:{Port}/{_jeton}/";
-    public TimeSpan TempsRestant => EnMarche ? Max(TimeSpan.Zero, _inactivite - (_horloge() - _derniereActivite)) : TimeSpan.Zero;
+    public TimeSpan TempsRestant => EnMarche ? Max(TimeSpan.Zero, Min(_inactivite - (_horloge() - _derniereActivite), _dureeMax - (_horloge() - _debut))) : TimeSpan.Zero;
 
     /// <summary>Levé à l'arrêt (raison : « manuel », « inactivité » ou « fermeture »).</summary>
     public event Action<string>? Arrete;
@@ -127,6 +199,7 @@ public sealed class ServeurCompagnon : IDisposable
     public event Action? Changement;
 
     private static TimeSpan Max(TimeSpan a, TimeSpan b) => a > b ? a : b;
+    private static TimeSpan Min(TimeSpan a, TimeSpan b) => a < b ? a : b;
 
     /// <summary>Démarre l'écoute. Un nouveau jeton est généré à chaque démarrage.</summary>
     public void Demarrer()
@@ -139,7 +212,8 @@ public sealed class ServeurCompagnon : IDisposable
             _jeton = JetonCompagnon.Generer();
             _photos = 0;
             Port = ((IPEndPoint)_ecouteur.LocalEndpoint).Port;
-            _derniereActivite = _horloge();
+            _derniereActivite = _debut = _horloge();
+            lock (_parIp) _parIp.Clear();
             _cts = new CancellationTokenSource();
             Volatile.Write(ref _arrete, 0);
             var ct = _cts.Token;
@@ -149,11 +223,13 @@ public sealed class ServeurCompagnon : IDisposable
         }
     }
 
-    /// <summary>Arrête le serveur si le délai d'inactivité est dépassé (appelé par un minuteur ; public pour les tests).</summary>
+    /// <summary>Arrête le serveur si la durée absolue ou le délai d'inactivité est dépassé (appelé par un minuteur ; public pour les tests).</summary>
     public bool VerifierInactivite()
     {
         if (!EnMarche) return false;
-        if (_horloge() - _derniereActivite < _inactivite) return false;
+        var now = _horloge();
+        if (now - _debut >= _dureeMax) { Arreter("durée maximale"); return true; }
+        if (now - _derniereActivite < _inactivite) return false;
         Arreter("inactivité");
         return true;
     }
@@ -182,15 +258,55 @@ public sealed class ServeurCompagnon : IDisposable
             TcpClient client;
             try { client = await ecouteur.AcceptTcpClientAsync(ct).ConfigureAwait(false); }
             catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException or SocketException) { return; }
-            if (!_connexions.Wait(0, CancellationToken.None)) { client.Dispose(); continue; }
+            var pair = (client.Client.RemoteEndPoint as IPEndPoint)?.Address;
+            if (pair == null || !PairAutorise(pair)) { client.Dispose(); continue; } // refus immédiat : hors du sous-réseau
+            if (!ReserverIp(pair)) { client.Dispose(); continue; }
+            if (!_connexions.Wait(0, CancellationToken.None)) { LibererIp(pair); client.Dispose(); continue; }
             _ = Task.Run(async () =>
             {
                 try { await ClientAsync(client, ct).ConfigureAwait(false); }
                 catch (Exception ex) when (ex is IOException or SocketException or OperationCanceledException or ObjectDisposedException) { /* pair déconnecté ou arrêt */ }
                 catch (Exception ex) { Journal.Erreur("Compagnon mobile : requête", ex); }
-                finally { client.Dispose(); _connexions.Release(); }
+                finally { client.Dispose(); _connexions.Release(); LibererIp(pair); }
             }, CancellationToken.None);
         }
+    }
+
+    private bool PairAutorise(IPAddress pair) => MemeSousReseau(pair, _ip, _masque);
+
+    private bool ReserverIp(IPAddress pair)
+    {
+        if (pair.IsIPv4MappedToIPv6) pair = pair.MapToIPv4();
+        lock (_parIp)
+        {
+            _parIp.TryGetValue(pair, out int n);
+            if (n >= MaxParIp) return false;
+            _parIp[pair] = n + 1;
+            return true;
+        }
+    }
+
+    private void LibererIp(IPAddress pair)
+    {
+        if (pair.IsIPv4MappedToIPv6) pair = pair.MapToIPv4();
+        lock (_parIp)
+        {
+            if (!_parIp.TryGetValue(pair, out int n)) return;
+            if (n <= 1) _parIp.Remove(pair); else _parIp[pair] = n - 1;
+        }
+    }
+
+    /// <summary>Vrai pour la boucle locale ou pour un pair situé dans le même sous-réseau IPv4 que l'adresse locale (adresse &amp; masque).</summary>
+    public static bool MemeSousReseau(IPAddress pair, IPAddress local, IPAddress? masque)
+    {
+        if (pair.IsIPv4MappedToIPv6) pair = pair.MapToIPv4();
+        if (IPAddress.IsLoopback(pair)) return true;
+        if (masque == null || pair.AddressFamily != AddressFamily.InterNetwork || local.AddressFamily != AddressFamily.InterNetwork
+            || masque.AddressFamily != AddressFamily.InterNetwork) return false;
+        var p = pair.GetAddressBytes(); var l = local.GetAddressBytes(); var m = masque.GetAddressBytes();
+        for (int i = 0; i < 4; i++)
+            if ((p[i] & m[i]) != (l[i] & m[i])) return false;
+        return true;
     }
 
     /// <summary>Seules les adresses du réseau local (privées, lien local, boucle) sont servies.</summary>
@@ -208,10 +324,10 @@ public sealed class ServeurCompagnon : IDisposable
     private async Task ClientAsync(TcpClient client, CancellationToken arret)
     {
         var pair = (client.Client.RemoteEndPoint as IPEndPoint)?.Address;
-        if (pair == null || !EstReseauPrive(pair)) return;
+        if (pair == null || !PairAutorise(pair)) return;
         var flux = client.GetStream();
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(arret);
-        cts.CancelAfter(TimeSpan.FromSeconds(10));
+        cts.CancelAfter(DelaiEntetes); // lecture des en-têtes : 5 s
 
         // --- en-têtes
         var tampon = new byte[MaxEntetes];
@@ -226,6 +342,7 @@ public sealed class ServeurCompagnon : IDisposable
             fin = tampon.AsSpan(debut, n - debut).IndexOf("\r\n\r\n"u8);
             if (fin >= 0) fin += debut;
         }
+        cts.CancelAfter(TimeSpan.FromSeconds(10));
         var lignes = Encoding.Latin1.GetString(tampon, 0, fin).Split("\r\n");
         var requete = lignes[0].Split(' ');
         if (requete.Length != 3 || !requete[2].StartsWith("HTTP/1.", StringComparison.Ordinal))
@@ -288,20 +405,28 @@ public sealed class ServeurCompagnon : IDisposable
         if (type == TypeImageCompagnon.Inconnu)
         { await Json(flux, 415, ResultatPhoto.Erreur("Ce fichier n'est pas une photo JPEG ou PNG."), cts.Token); return; }
 
+        if (!DimensionsImageCompagnon.TryLire(corps, out int larg, out int haut))
+        { await Json(flux, 415, ResultatPhoto.Erreur("Image illisible (en-tête JPEG ou PNG invalide)."), cts.Token); return; }
+        if (!DimensionsImageCompagnon.Acceptable(larg, haut))
+        { await Json(flux, 413, ResultatPhoto.Erreur($"Image trop grande ({DimensionsImageCompagnon.PixelsMax / 1_000_000} mégapixels et {DimensionsImageCompagnon.CoteMax} px par côté au maximum)."), cts.Token); return; }
+
+        // une seule analyse à la fois : pas de file d'attente, le téléphone réessaiera
+        if (!_analyse.Wait(0, CancellationToken.None))
+        { await Json(flux, 429, ResultatPhoto.Erreur("Une analyse est déjà en cours sur le PC. Réessayez dans un instant."), cts.Token); return; }
         Interlocked.Increment(ref _photos);
         Changement?.Invoke();
         ResultatPhoto res;
         try
         {
-            await _analyse.WaitAsync(arret).ConfigureAwait(false);
-            try { res = await _traiter(corps, type, arret).ConfigureAwait(false); }
-            finally { _analyse.Release(); }
+            arret.ThrowIfCancellationRequested();
+            res = await _traiter(corps, type, arret).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             Journal.Erreur("Compagnon mobile : analyse", ex);
             res = ResultatPhoto.Erreur("L'analyse de la photo a échoué sur le PC.");
         }
+        finally { _analyse.Release(); }
         Activite();
         Changement?.Invoke();
         // L'analyse peut dépasser le délai de lecture : on répond avec un délai d'écriture neuf.

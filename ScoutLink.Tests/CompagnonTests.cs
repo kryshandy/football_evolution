@@ -263,4 +263,150 @@ public class CompagnonTests
         for (int i = 0; i < 4; i++)
             for (int x = 0; x < m.Count; x++) { Assert.False(m[i][x]); Assert.False(m[x][i]); Assert.False(m[m.Count - 1 - i][x]); }
     }
+
+    // ---------------------------------------------------------------- durcissement (audit)
+
+    private static byte[] EnteteFauxPng(uint l, uint h)
+    {
+        var o = new List<byte> { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13, (byte)'I', (byte)'H', (byte)'D', (byte)'R' };
+        foreach (var v in new[] { l, h }) o.AddRange(new[] { (byte)(v >> 24), (byte)(v >> 16), (byte)(v >> 8), (byte)v });
+        o.AddRange(new byte[16]);
+        return o.ToArray();
+    }
+
+    private static byte[] EnteteFauxJpeg(int l, int h, byte marqueur = 0xC0)
+    {
+        var o = new List<byte> { 0xFF, 0xD8, 0xFF, 0xE0, 0, 16 };
+        o.AddRange(new byte[14]);
+        o.AddRange(new byte[] { 0xFF, marqueur, 0, 17, 8, (byte)(h >> 8), (byte)h, (byte)(l >> 8), (byte)l, 3 });
+        o.AddRange(new byte[9]);
+        return o.ToArray();
+    }
+
+    [Fact]
+    public void SousReseau_MemeSousReseauOk_AutreRefuse_BoucleOk()
+    {
+        var local = IPAddress.Parse("192.168.1.20");
+        var masque = IPAddress.Parse("255.255.255.0");
+        Assert.True(ServeurCompagnon.MemeSousReseau(IPAddress.Parse("192.168.1.77"), local, masque));
+        Assert.False(ServeurCompagnon.MemeSousReseau(IPAddress.Parse("192.168.2.77"), local, masque));
+        Assert.False(ServeurCompagnon.MemeSousReseau(IPAddress.Parse("10.0.0.5"), local, masque));
+        Assert.False(ServeurCompagnon.MemeSousReseau(IPAddress.Parse("8.8.8.8"), local, masque));
+        Assert.True(ServeurCompagnon.MemeSousReseau(IPAddress.Loopback, local, masque));
+        Assert.True(ServeurCompagnon.MemeSousReseau(IPAddress.Loopback.MapToIPv6(), local, masque));
+        Assert.True(ServeurCompagnon.MemeSousReseau(IPAddress.Parse("192.168.1.9").MapToIPv6(), local, masque));
+        Assert.False(ServeurCompagnon.MemeSousReseau(IPAddress.Parse("192.168.1.9"), local, null)); // sans masque : boucle uniquement
+        Assert.True(ServeurCompagnon.MemeSousReseau(IPAddress.Parse("10.1.200.3"), IPAddress.Parse("10.1.0.4"), IPAddress.Parse("255.255.0.0")));
+    }
+
+    [Theory]
+    [InlineData(131, "Teredo")]
+    [InlineData(6, "Hyper-V Virtual Ethernet Adapter")]
+    [InlineData(6, "TAP-Windows Adapter V9")]
+    [InlineData(6, "Tailscale Tunnel")]
+    [InlineData(6, "VMware Virtual Ethernet Adapter")]
+    [InlineData(23, "Connexion")]
+    public void Interfaces_VpnEtVirtuellesExclues(int type, string description)
+    {
+        Assert.True(CompagnonMobile.EstInterfaceExclue((System.Net.NetworkInformation.NetworkInterfaceType)type, description));
+    }
+
+    [Fact]
+    public void Interfaces_WifiEtEthernetConserves()
+    {
+        Assert.False(CompagnonMobile.EstInterfaceExclue(System.Net.NetworkInformation.NetworkInterfaceType.Wireless80211, "Intel(R) Wi-Fi 6 AX201 160MHz"));
+        Assert.False(CompagnonMobile.EstInterfaceExclue(System.Net.NetworkInformation.NetworkInterfaceType.Ethernet, "Realtek PCIe GbE Family Controller"));
+    }
+
+    [Fact]
+    public void Dimensions_PngEtJpeg_Lues()
+    {
+        Assert.True(DimensionsImageCompagnon.TryLire(EnteteFauxPng(1920, 1080), out int l, out int h));
+        Assert.Equal((1920, 1080), (l, h));
+        Assert.True(DimensionsImageCompagnon.TryLire(EnteteFauxJpeg(4032, 3024), out l, out h));
+        Assert.Equal((4032, 3024), (l, h));
+        Assert.True(DimensionsImageCompagnon.TryLire(EnteteFauxJpeg(800, 600, 0xC2), out l, out h)); // progressif
+        Assert.Equal((800, 600), (l, h));
+        Assert.True(DimensionsImageCompagnon.TryLire(PngEnMemoire(), out l, out h));
+        Assert.Equal((40, 30), (l, h));
+    }
+
+    [Fact]
+    public void Dimensions_TropGrandesOuFormatInconnu_Refuses()
+    {
+        Assert.True(DimensionsImageCompagnon.TryLire(EnteteFauxPng(8000, 6000), out int l, out int h));
+        Assert.False(DimensionsImageCompagnon.Acceptable(l, h)); // 48 Mpx
+        Assert.False(DimensionsImageCompagnon.Acceptable(9000, 100)); // côté > 8192
+        Assert.True(DimensionsImageCompagnon.Acceptable(6000, 4000)); // 24 Mpx pile
+        Assert.False(DimensionsImageCompagnon.Acceptable(0, 10));
+        Assert.False(DimensionsImageCompagnon.TryLire(new byte[] { 0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 1, 0, 1, 0 }, out _, out _)); // GIF
+        Assert.False(DimensionsImageCompagnon.TryLire(Array.Empty<byte>(), out _, out _));
+        Assert.False(DimensionsImageCompagnon.TryLire(EnteteFauxPng(1, 1)[..20], out _, out _)); // tronqué
+        Assert.False(DimensionsImageCompagnon.TryLire(new byte[] { 0xFF, 0xD8, 0xFF, 0xDA, 0, 2 }, out _, out _)); // pas de SOF
+    }
+
+    [Fact]
+    public async Task DureeAbsolue_ArreteLeServeurMemeAvecActivite()
+    {
+        var maintenant = new DateTimeOffset(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
+        using var s = Serveur(() => maintenant, TimeSpan.FromMinutes(15));
+        string? raison = null;
+        s.Arrete += r => raison = r;
+        Assert.Equal(TimeSpan.FromMinutes(15), s.TempsRestant);
+
+        for (int i = 0; i < 5; i++) // de l'activité toutes les 10 min ne repousse que l'inactivité
+        {
+            maintenant = maintenant.AddMinutes(10);
+            using (var http = Client()) Assert.Equal(HttpStatusCode.OK, (await http.GetAsync(s.Url)).StatusCode);
+            Assert.False(s.VerifierInactivite());
+        }
+        Assert.Equal(TimeSpan.FromMinutes(10), s.TempsRestant); // 50 min écoulées : borne absolue
+        maintenant = maintenant.AddMinutes(10);
+        Assert.True(s.VerifierInactivite());
+        Assert.Equal("durée maximale", raison);
+        Assert.False(s.EnMarche);
+    }
+
+    [Fact]
+    public void LimiteurDebit_EvinceLesEntreesExpireesSansToutVider()
+    {
+        var t = DateTimeOffset.UnixEpoch;
+        var l = new LimiteurDebit(5, TimeSpan.FromMinutes(1), () => t);
+        for (int i = 0; i < 300; i++) l.Autoriser("vieux" + i);
+        t = t.AddSeconds(30);
+        for (int i = 0; i < 150; i++) l.Autoriser("recent" + i);
+        t = t.AddSeconds(40); // les « vieux » ont expiré, les « recent » sont encore dans la fenêtre
+        for (int i = 0; i < 100; i++) l.Autoriser("tardif" + i); // dépasse 500 clés : purge des seules entrées expirées
+        Assert.Equal(250, l.Taille); // 150 + 100 : rien de valide n'est perdu (pas de Clear)
+        for (int i = 0; i < 4; i++) Assert.True(l.Autoriser("recent1"));
+        Assert.False(l.Autoriser("recent1")); // historique conservé
+    }
+
+    [Fact]
+    public async Task Http_ImageTropGrande_413_SansAppelerLeTraitement()
+    {
+        int appels = 0;
+        using var s = new ServeurCompagnon(IPAddress.Loopback, 0, (_, _, _) => { appels++; return Task.FromResult(ResultatPhoto.Erreur("x")); });
+        s.Demarrer();
+        using var http = Client();
+        var rep = await http.PostAsync(s.Url + "upload", Corps(EnteteFauxPng(30000, 30000)));
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, rep.StatusCode);
+        Assert.Equal(0, appels);
+    }
+
+    [Fact]
+    public async Task Http_AnalyseDejaEnCours_429()
+    {
+        var bloque = new TaskCompletionSource<ResultatPhoto>();
+        var demarre = new TaskCompletionSource();
+        using var s = new ServeurCompagnon(IPAddress.Loopback, 0, async (_, _, _) => { demarre.TrySetResult(); return await bloque.Task; });
+        s.Demarrer();
+        using var http = Client();
+        var premiere = http.PostAsync(s.Url + "upload", Corps(PngEnMemoire()));
+        await demarre.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        var seconde = await http.PostAsync(s.Url + "upload", Corps(PngEnMemoire()));
+        Assert.Equal((HttpStatusCode)429, seconde.StatusCode);
+        bloque.SetResult(new ResultatPhoto(true, "ok", 80, false, null, Array.Empty<StatPhoto>()));
+        Assert.Equal(HttpStatusCode.OK, (await premiere).StatusCode);
+    }
 }

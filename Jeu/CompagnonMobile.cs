@@ -5,7 +5,7 @@ using System.Net.NetworkInformation;
 using System.Net.Sockets;
 
 /// <summary>Interface réseau locale proposée pour le compagnon mobile.</summary>
-public sealed record InterfaceReseau(string Nom, IPAddress Adresse)
+public sealed record InterfaceReseau(string Nom, IPAddress Adresse, IPAddress? Masque = null, bool Passerelle = false)
 {
     public override string ToString() => $"{Nom} ({Adresse})";
 }
@@ -19,7 +19,7 @@ public sealed record InterfaceReseau(string Nom, IPAddress Adresse)
 public static class CompagnonMobile
 {
     public static readonly TimeSpan Inactivite = TimeSpan.FromMinutes(15);
-    private const long PixelsMax = 40_000_000;
+    private static readonly string[] MotsExclus = { "Virtual", "VPN", "Hyper-V", "VMware", "VirtualBox", "WireGuard", "Tailscale", "ZeroTier", "vEthernet" };
     private static readonly object _verrou = new();
     private static ServeurCompagnon? _serveur;
 
@@ -32,7 +32,15 @@ public static class CompagnonMobile
     public static ServeurCompagnon? Serveur { get { lock (_verrou) return _serveur; } }
     public static bool EnMarche => Serveur is { EnMarche: true };
 
-    /// <summary>Interfaces IPv4 actives sur un réseau privé (Wi-Fi, Ethernet), hors boucle locale.</summary>
+    /// <summary>Vrai pour les cartes à écarter : VPN, virtuelles, tunnels, PPP, boucle locale (type, nom ou description).</summary>
+    public static bool EstInterfaceExclue(NetworkInterfaceType type, string description)
+    {
+        if (type is NetworkInterfaceType.Tunnel or NetworkInterfaceType.Loopback or NetworkInterfaceType.Ppp) return true;
+        if (MotsExclus.Any(m => description.Contains(m, StringComparison.OrdinalIgnoreCase))) return true;
+        return description.Contains("TAP", StringComparison.Ordinal); // « TAP-Windows Adapter » ; sensible à la casse pour éviter les faux positifs
+    }
+
+    /// <summary>Interfaces IPv4 actives sur un réseau privé (Wi-Fi, Ethernet), hors VPN/virtuelles/tunnels ; celles avec passerelle d'abord.</summary>
     public static IReadOnlyList<InterfaceReseau> Interfaces()
     {
         var liste = new List<InterfaceReseau>();
@@ -40,24 +48,30 @@ public static class CompagnonMobile
         {
             foreach (var ni in NetworkInterface.GetAllNetworkInterfaces())
             {
-                if (ni.OperationalStatus != OperationalStatus.Up || ni.NetworkInterfaceType is NetworkInterfaceType.Loopback or NetworkInterfaceType.Tunnel) continue;
-                foreach (var ua in ni.GetIPProperties().UnicastAddresses)
+                if (ni.OperationalStatus != OperationalStatus.Up || EstInterfaceExclue(ni.NetworkInterfaceType, ni.Description + " " + ni.Name)) continue;
+                var props = ni.GetIPProperties();
+                bool passerelle = props.GatewayAddresses.Any(g => g.Address.AddressFamily == AddressFamily.InterNetwork && !g.Address.Equals(IPAddress.Any));
+                foreach (var ua in props.UnicastAddresses)
                     if (ua.Address.AddressFamily == AddressFamily.InterNetwork && ServeurCompagnon.EstReseauPrive(ua.Address) && !IPAddress.IsLoopback(ua.Address))
-                        liste.Add(new InterfaceReseau(ni.Name, ua.Address));
+                        liste.Add(new InterfaceReseau(ni.Name, ua.Address, ua.IPv4Mask, passerelle));
             }
         }
         catch (Exception ex) when (ex is NetworkInformationException or InvalidOperationException) { Journal.Erreur("Compagnon mobile : interfaces réseau", ex); }
-        return liste;
+        return liste.OrderByDescending(i => i.Passerelle).ToList(); // tri stable : la passerelle prime
     }
 
-    public static ServeurCompagnon Demarrer(IPAddress adresse)
+    public static ServeurCompagnon Demarrer(IPAddress adresse) =>
+        Demarrer(Interfaces().FirstOrDefault(i => i.Adresse.Equals(adresse)) ?? new InterfaceReseau("", adresse));
+
+    public static ServeurCompagnon Demarrer(InterfaceReseau interfaceReseau)
     {
+        var adresse = interfaceReseau.Adresse;
         if (!ServeurCompagnon.EstReseauPrive(adresse) || adresse.AddressFamily != AddressFamily.InterNetwork)
-            throw new ArgumentException("Seule une adresse IPv4 de réseau local privé est autorisée.", nameof(adresse));
+            throw new ArgumentException("Seule une adresse IPv4 de réseau local privé est autorisée.", nameof(interfaceReseau));
         lock (_verrou)
         {
             _serveur?.Dispose();
-            var s = new ServeurCompagnon(adresse, 0, TraiterPhotoAsync, Inactivite);
+            var s = new ServeurCompagnon(adresse, 0, TraiterPhotoAsync, Inactivite, null, interfaceReseau.Masque);
             s.Changement += () => Changement?.Invoke();
             s.Demarrer();
             _serveur = s;
@@ -83,15 +97,19 @@ public static class CompagnonMobile
         Bitmap image;
         try
         {
+            ct.ThrowIfCancellationRequested();
+            if (!DimensionsImageCompagnon.TryLire(octets, out int larg, out int haut)) return ResultatPhoto.Erreur("Image illisible (en-tête invalide).");
+            if (!DimensionsImageCompagnon.Acceptable(larg, haut)) return ResultatPhoto.Erreur("Image trop grande en nombre de pixels.");
             using var flux = new MemoryStream(octets, false);
             using var brut = new Bitmap(flux);
-            if ((long)brut.Width * brut.Height > PixelsMax) return ResultatPhoto.Erreur("Image trop grande en nombre de pixels.");
+            if (!DimensionsImageCompagnon.Acceptable(brut.Width, brut.Height)) return ResultatPhoto.Erreur("Image trop grande en nombre de pixels.");
             image = new Bitmap(brut); // copie détachée du flux
         }
         catch (Exception ex) when (ex is ArgumentException or System.Runtime.InteropServices.ExternalException or OutOfMemoryException)
         {
             return ResultatPhoto.Erreur("Cette photo n'a pas pu être lue (fichier corrompu ?).");
         }
+        if (ct.IsCancellationRequested) { image.Dispose(); ct.ThrowIfCancellationRequested(); }
         ServiceJeu.Notifier?.Invoke("Photo reçue du téléphone", "Lecture des statistiques en cours…");
         using (image)
         {

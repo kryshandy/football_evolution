@@ -57,6 +57,7 @@ public sealed class CarteCompagnon : Border
         var contenu = U.Pile(14,
             U.Ligne(10, U.Icone(Ic.Camera, 20, "Accent"), U.Section("Compagnon mobile (console, mobile)")),
             U.Sous("Photographiez l'écran de stats avec votre téléphone : la photo est envoyée à ScoutLink sur votre réseau local (Wi-Fi), lue par l'OCR du PC, puis ajoutée comme une image importée."),
+            U.T("À utiliser uniquement sur un réseau privé de confiance (domicile).", Theme.TailleSm, FontWeights.SemiBold, "Attention"),
             _affichageEnMarche ? Actif(serveur!) : Inactif(),
             Explications());
         var carte = U.Carte(contenu, 20);
@@ -108,7 +109,7 @@ public sealed class CarteCompagnon : Border
             Etape("1", "Démarrez", "Cliquez sur « Démarrer le compagnon » et laissez la fenêtre ouverte."),
             Etape("2", "Scannez", "Ouvrez l'appareil photo du téléphone sur le QR code, puis touchez le lien."),
             Etape("3", "Photographiez", "Prenez l'écran de stats en photo et envoyez : les stats s'affichent ici et sur le téléphone.")),
-        U.T("Pare-feu Windows : à la première utilisation, Windows peut demander d'autoriser ScoutLink. Cochez « Réseaux privés » uniquement (décochez « Réseaux publics »), puis « Autoriser l'accès ». ScoutLink ne modifie jamais le pare-feu lui-même. Le compagnon s'arrête seul après 15 minutes sans activité et à la fermeture de l'application ; seules les photos JPEG et PNG (15 Mo maximum) sont acceptées.",
+        U.T("Pare-feu Windows : à la première utilisation, Windows peut demander d'autoriser ScoutLink. Cochez « Réseaux privés » uniquement (décochez « Réseaux publics »), puis « Autoriser l'accès ». ScoutLink ne modifie jamais le pare-feu lui-même. Seuls les appareils du même sous-réseau sont acceptés. Le compagnon s'arrête seul après 15 minutes sans activité, au plus tard 60 minutes après le démarrage, et à la fermeture de l'application ; seules les photos JPEG et PNG (15 Mo maximum) sont acceptées.",
             Theme.TailleSm, null, "Texte2"));
 
     private static Grid Etape(string n, string titre, string texte) => U.Grille("Auto,*", 10,
@@ -119,7 +120,7 @@ public sealed class CarteCompagnon : Border
         if (_choix == null) return;
         try
         {
-            CompagnonMobile.Demarrer(_choix.Adresse);
+            CompagnonMobile.Demarrer(_choix);
             Reconstruire();
         }
         catch (Exception ex) when (ex is System.Net.Sockets.SocketException or ArgumentException)
