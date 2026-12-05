@@ -67,6 +67,16 @@ public class Depot : IDepot
         j.Carriere ??= new List<Saison>();
         j.Carriere.RemoveAll(s => s == null);
         j.Commentaires.RemoveAll(c => c == null);
+        j.NotesJeu ??= new List<NoteJeu>();
+        j.NotesJeu.RemoveAll(n => n == null);
+        foreach (var n in j.NotesJeu)
+        {
+            n.Jeu = n.Jeu == "FM" ? "FM" : "EAFC";
+            n.Edition ??= ""; n.Date ??= "";
+            n.Note = Math.Clamp(n.Note, 0, n.Jeu == "FM" ? 200 : 99);
+            n.Potentiel = Math.Clamp(n.Potentiel, 0, n.Jeu == "FM" ? 200 : 99);
+        }
+        j.NotesJeu = j.NotesJeu.Take(200).ToList();
         j.Nom ??= ""; j.Pays ??= ""; j.Poste ??= ""; j.Club ??= "";
         j.IdExterne ??= ""; j.IdApi ??= ""; j.Photo ??= ""; j.SynchroLe ??= "";
         j.TrierCarriere();
@@ -314,6 +324,38 @@ public class Depot : IDepot
             j.Placement = Math.Clamp(notes.Placement, 0, 100);
             Sauver();
             Audit("notes", id + " : " + j.Score);
+            return Cloner(j);
+        }
+    }
+
+    public Joueur? AjouterNoteJeu(int id, NoteJeuEntree note)
+    {
+        lock (_verrou)
+        {
+            var j = _joueurs.FirstOrDefault(x => x.Id == id);
+            if (j == null || j.NotesJeu.Count >= 200) return null;
+            j.NotesJeu.Add(new NoteJeu
+            {
+                Jeu = note.Jeu == "FM" ? "FM" : "EAFC", Edition = (note.Edition ?? "").Trim(),
+                Date = string.IsNullOrEmpty(note.Date) ? DateTime.Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : note.Date,
+                Note = note.Note, Potentiel = note.Potentiel
+            });
+            Preparer(j);
+            Sauver();
+            Audit("note-jeu", id + " : " + note.Jeu + " " + note.Note);
+            return Cloner(j);
+        }
+    }
+
+    public Joueur? SupprimerNoteJeu(int id, int index)
+    {
+        lock (_verrou)
+        {
+            var j = _joueurs.FirstOrDefault(x => x.Id == id);
+            if (j == null || index < 0 || index >= j.NotesJeu.Count) return null;
+            j.NotesJeu.RemoveAt(index);
+            Sauver();
+            Audit("note-jeu-supprimée", id.ToString(CultureInfo.InvariantCulture));
             return Cloner(j);
         }
     }

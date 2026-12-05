@@ -305,6 +305,7 @@ public sealed class PageFicheMonde : PageBase
                     Shell.Recharger();
                 }, "BoutonPrimaire", Ic.Etoile),
             VuesHistorique.BoutonAlerte(_id, j.Nom),
+            U.BoutonAsync("Exporter en PDF", () => ExportPdfUi.ExporterFicheMonde(fiche, local), "", Ic.Exporter).Bulle("Fiche de recrutement A4 de ce joueur"),
             string.IsNullOrEmpty(fiche.Url) ? null : U.Bouton("Voir la source", () => U.OuvrirUrl(fiche.Url), "", Ic.Lien));
 
         var entete = U.Carte(U.Grille("Auto,*,Auto", 24,
