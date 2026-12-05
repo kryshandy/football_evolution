@@ -146,8 +146,9 @@ public static class Visite
                 {
                     await Task.Delay(100);
                     if (jeton != _jeton) return;
-                    _cible = Trouver(Application.Current.MainWindow, etape.Cible);
+                    _cible = Trouver((DependencyObject?)FenetrePrincipale.Instance ?? Application.Current.MainWindow, etape.Cible);
                 }
+                if (_cible == null) Journal.Info("Visite guidée : repère introuvable « " + etape.Cible + " ».");
                 if (_cible != null)
                 {
                     _cible.BringIntoView();
@@ -194,7 +195,8 @@ public static class Visite
         {
             try
             {
-                var r = cible.TransformToAncestor(Couche).TransformBounds(new Rect(0, 0, cible.ActualWidth, cible.ActualHeight));
+                // La couche est une sœur de la page (pas un ancêtre) : TransformToVisual passe par l'ancêtre commun.
+                var r = cible.TransformToVisual(Couche).TransformBounds(new Rect(0, 0, cible.ActualWidth, cible.ActualHeight));
                 r.Inflate(6, 6);
                 r.Intersect(new Rect(0, 0, w, h));
                 if (!r.IsEmpty && r.Width > 4 && r.Height > 4) zone = r;

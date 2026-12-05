@@ -20,6 +20,17 @@ public static class Program
     /// <summary>Arguments de la ligne de commande : --visite (visite guidée), --reduit (démarrage dans la zone de notification).</summary>
     public static IReadOnlyList<string> Arguments { get; private set; } = Array.Empty<string>();
 
+    /// <summary>
+    /// Instance unique par dossier de données : l'installation normale utilise le nom fixe (connu de l'installateur) ;
+    /// une instance de test ou de développement sur un autre dossier (SCOUTLINK_DONNEES) n'interfère pas avec elle.
+    /// </summary>
+    internal static string NomMutexPourDonnees()
+    {
+        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("SCOUTLINK_DONNEES"))) return NomMutex;
+        byte[] h = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(Emplacements.Dossier.ToUpperInvariant()));
+        return NomMutex + "_" + Convert.ToHexString(h, 0, 8);
+    }
+
     public static bool Option(string nom) => Arguments.Any(a => string.Equals(a, nom, StringComparison.OrdinalIgnoreCase));
 
     [STAThread]
@@ -28,7 +39,7 @@ public static class Program
         Arguments = args;
         // Nom fixe (indépendant de la version) : l'installateur peut ainsi fermer proprement
         // n'importe quelle version en cours d'exécution avant une mise à jour.
-        using var mutex = new Mutex(false, NomMutex);
+        using var mutex = new Mutex(false, NomMutexPourDonnees());
         bool premiereInstance;
         try { premiereInstance = mutex.WaitOne(Option("--redemarrage") ? TimeSpan.FromSeconds(15) : TimeSpan.Zero); }
         catch (AbandonedMutexException) { premiereInstance = true; } // l'instance précédente s'est arrêtée brutalement
