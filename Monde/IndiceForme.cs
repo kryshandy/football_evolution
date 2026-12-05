@@ -1,5 +1,7 @@
 /// <summary>Apparition d'un joueur dans un match (données réelles importées).</summary>
-public sealed record Apparition(DateOnly Date, int Minutes, int Buts, int Passes, int Jaunes, int Rouges, double CoefCompetition = 1.0);
+/// <remarks>CoefAdversaire : force de l'adversaire (ClubElo), 1 = neutre ou inconnue.</remarks>
+public sealed record Apparition(DateOnly Date, int Minutes, int Buts, int Passes, int Jaunes, int Rouges, double CoefCompetition = 1.0,
+    double CoefAdversaire = 1.0);
 
 /// <summary>Valeur marchande à une date.</summary>
 public sealed record Valorisation(DateOnly Date, long ValeurEur);
@@ -83,7 +85,8 @@ public static class IndiceForme
             double w = Poids(a.Date, reference);
             int min = Math.Clamp(a.Minutes, 0, 130);
             minutesPond += w * min;
-            prodPond += w * (a.Buts + a.Passes) * Math.Clamp(a.CoefCompetition, 0.3, 1.2);
+            prodPond += w * (a.Buts + a.Passes) * Math.Clamp(a.CoefCompetition, 0.3, 1.2)
+                        * Math.Clamp(a.CoefAdversaire, ClubElo.CoefMin, ClubElo.CoefMax);
             cartonsPond += w * (a.Jaunes + 3 * a.Rouges);
         }
         double tempsDeJeu = attendues > 0 ? Math.Min(1, minutesPond / attendues) * 100 : 0;
@@ -111,6 +114,14 @@ public static class IndiceForme
         var recents = fenetre.Where(a => reference.DayNumber - a.Date.DayNumber <= 180).ToList();
         string explication = $"Temps de jeu {Arr(tempsDeJeu)}/100 · production {Arr(production)}/100 · " +
                              $"valeur {Arr(dynamique)}/100 ({variationPct:+0;-0;0} %) · discipline {Arr(discipline)}/100";
+        // Force des adversaires (ClubElo) : mentionnée seulement si elle a été appliquée.
+        var ajustees = fenetre.Where(a => a.CoefAdversaire != 1.0).ToList();
+        if (ajustees.Count > 0)
+        {
+            double niveau = fenetre.Sum(a => Poids(a.Date, reference) * Math.Clamp(a.CoefAdversaire, ClubElo.CoefMin, ClubElo.CoefMax))
+                            / Math.Max(1e-9, fenetre.Sum(a => Poids(a.Date, reference)));
+            explication += " · adversaires (Elo) ×" + niveau.ToString("0.00", System.Globalization.CultureInfo.GetCultureInfo("fr-FR"));
+        }
 
         return new ComposantesForme(
             Arr(indice), Arr(tempsDeJeu), Arr(production), Arr(dynamique), Arr(discipline),

@@ -100,6 +100,21 @@ public static class ServiceMonde
         if (dossierLocal == null)
         {
             bool change = await ImportMonde.TelechargerAsync(Config.MondeUrlBase, dossier, p, ct).ConfigureAwait(false);
+            // ClubElo : étape facultative, un échec n'interrompt jamais l'import.
+            if (Config.MondeClubElo)
+            {
+                p?.Report(new ProgressionImport("telechargement", 44, "Force des clubs (ClubElo)…"));
+                try
+                {
+                    int n = await ClubElo.TelechargerAsync(dossier, ct).ConfigureAwait(false);
+                    // Première activation : la base n'a pas encore d'Elo, on la reconstruit.
+                    if (n > 0 && Base.Existe && !Base.Meta().ContainsKey("clubelo_date")) change = true;
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+                {
+                    Journal.Erreur("ClubElo indisponible (import poursuivi sans)", ex);
+                }
+            }
             // Si une construction précédente a échoué après le téléchargement, les fichiers sont plus
             // récents que la base : on reconstruit même si le serveur répond « non modifié ».
             bool sourcesPlusRecentes = Base.Existe && ImportMonde.Fichiers
@@ -113,7 +128,7 @@ public static class ServiceMonde
                 return null;
             }
         }
-        var stats = ImportMonde.Construire(dossier, Base.Chemin, source, p, ct);
+        var stats = ImportMonde.Construire(dossier, Base.Chemin, source, p, ct, Config.MondeClubElo);
         lock (_verrou) _dernierImport = DateTime.Now;
         int synchro = SynchroniserSuivis(depot);
         var alertes = ServiceAlertes.TraiterImport(Base, depot);

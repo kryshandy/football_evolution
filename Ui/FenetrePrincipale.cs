@@ -129,6 +129,8 @@ public sealed class FenetrePrincipale : Window, IDisposable
         Entree("classement", Ic.Monde, "Classement mondial", "Ctrl+2", () => new PageClassement());
         Entree("alertes", VuesHistorique.Cloche, "Alertes", "", () => new PageAlertes());
         ((StackPanel)_nav["alertes"].Content).Children.Add(_compteurAlertes);
+        Entree("clubs", Ic.Trophee, "Clubs & championnats", "", () => new PageClubsCompetitions());
+        Entree("pepites", Ic.Etoile, "Pépites", "", () => new PagePepites());
         Section("Mon scouting");
         Entree("joueurs", Ic.Groupe, "Mes joueurs", "Ctrl+3", () => new PageJoueurs());
         Entree("comparer", Ic.Comparer, "Comparer", "Ctrl+4", () => new PageComparer());

@@ -31,6 +31,8 @@ public static class Config
     public static int MondeActualisationAutoJours { get; private set; } = 7;
     /// <summary>Vérifie aussi les nouvelles données toutes les 6 h pendant que l'application tourne.</summary>
     public static bool MondeVerificationPeriodique { get; private set; } = true;
+    /// <summary>Force des clubs (ClubElo) dans l'indice de forme et les pages clubs.</summary>
+    public static bool MondeClubElo { get; private set; } = true;
     public static bool JeuSurveillanceActive { get; private set; } = true;
     public static bool JeuEnregistrementAuto { get; private set; }
     public static int JeuConfianceMin { get; private set; } = 60;
@@ -73,6 +75,7 @@ public static class Config
             if (p.FootballDataSaison is int s) FootballDataSaison = Math.Clamp(s, 2000, 2100);
             if (p.MondeActualisationAutoJours is int mj) MondeActualisationAutoJours = Math.Clamp(mj, 0, 90);
             if (p.MondeVerificationPeriodique is bool mv) MondeVerificationPeriodique = mv;
+            if (p.MondeClubElo is bool ce) MondeClubElo = ce;
             if (p.JeuSurveillanceActive is bool js) JeuSurveillanceActive = js;
             if (p.JeuEnregistrementAuto is bool ja) JeuEnregistrementAuto = ja;
             if (p.JeuConfianceMin is int jc) JeuConfianceMin = Math.Clamp(jc, 0, 100);
@@ -99,6 +102,7 @@ public static class Config
                 ["FootballDataSaison"] = FootballDataSaison,
                 ["MondeActualisationAutoJours"] = MondeActualisationAutoJours,
                 ["MondeVerificationPeriodique"] = MondeVerificationPeriodique,
+                ["MondeClubElo"] = MondeClubElo,
                 ["JeuSurveillanceActive"] = JeuSurveillanceActive,
                 ["JeuEnregistrementAuto"] = JeuEnregistrementAuto,
                 ["JeuConfianceMin"] = JeuConfianceMin,
@@ -126,7 +130,7 @@ public static class Config
                 FootballDataCompetition, FootballDataSaison,
                 cleFootballDataConfiguree = !string.IsNullOrWhiteSpace(CleFootballData),
                 OcrZoneX, OcrZoneY, OcrZoneLargeur, OcrZoneHauteur,
-                MondeUrlBase, MondeActualisationAutoJours, MondeVerificationPeriodique,
+                MondeUrlBase, MondeActualisationAutoJours, MondeVerificationPeriodique, MondeClubElo,
                 JeuSurveillanceActive, JeuEnregistrementAuto, JeuConfianceMin, JeuxConnus
             };
         }
@@ -169,6 +173,7 @@ public static class Config
             FootballDataSaison = Nombre(r, "FootballDataSaison", FootballDataSaison);
             MondeActualisationAutoJours = Math.Clamp(Nombre(r, "MondeActualisationAutoJours", MondeActualisationAutoJours), 0, 90);
             MondeVerificationPeriodique = Bool(r, "MondeVerificationPeriodique", MondeVerificationPeriodique);
+            MondeClubElo = Bool(r, "MondeClubElo", MondeClubElo);
             JeuSurveillanceActive = Bool(r, "JeuSurveillanceActive", JeuSurveillanceActive);
             JeuEnregistrementAuto = Bool(r, "JeuEnregistrementAuto", JeuEnregistrementAuto);
             JeuConfianceMin = Math.Clamp(Nombre(r, "JeuConfianceMin", JeuConfianceMin), 0, 100);
@@ -222,4 +227,5 @@ public record ParametresEntree(
     string? JeuMethodeCapture = null,
     int? JeuConfianceMin = null,
     string[]? JeuxConnus = null,
-    bool? MondeVerificationPeriodique = null);
+    bool? MondeVerificationPeriodique = null,
+    bool? MondeClubElo = null);

@@ -140,6 +140,8 @@ public sealed class PageParametres : PageBase
             U.Interrupteur("Vérifier aussi toutes les 6 h pendant que ScoutLink est ouvert (silencieux)", Config.MondeVerificationPeriodique,
                 v => { Config.Enregistrer(new ParametresEntree(MondeVerificationPeriodique: v)); Shell.Recharger(); }),
             U.Sous(VuesHistorique.TexteProchaineVerification()),
+            U.Interrupteur("Force des clubs ClubElo (indice de forme, pages clubs) — appliquée à la prochaine actualisation", Config.MondeClubElo,
+                v => Config.Enregistrer(new ParametresEntree(MondeClubElo: v))),
             U.Sous(meta.TryGetValue("date_import", out var di) ? $"Dernier import : {di} · données au {meta.GetValueOrDefault("date_reference")} · {meta.GetValueOrDefault("joueurs")} joueurs" : "Aucune donnée importée."),
             U.Ligne(10,
                 U.Bouton("Actualiser maintenant", () => { if (ServiceMonde.Demarrer(null, Shell.Depot)) { Shell.MajPuces(); Notif.Info("Actualisation lancée."); } else Notif.Attention("Déjà en cours."); }, "", Ic.Actualiser),
