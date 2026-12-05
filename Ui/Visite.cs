@@ -12,14 +12,14 @@ namespace ScoutLink.Ui;
 /// <param name="Chapitre">Regroupement affiché dans l'aide (« Observatoire mondial », « Mode jeu »…).</param>
 /// <param name="Titre">Titre de la bulle.</param>
 /// <param name="Texte">Explication (2 à 4 phrases).</param>
-/// <param name="CleePage">Clé de la page à afficher (<see cref="PageBase.Cle"/>), ou null pour rester sur la page courante.</param>
+/// <param name="TypePage">Nom du type de la page à afficher (ex. « PageAccueil »), ou null pour rester sur la page courante.</param>
 /// <param name="Page">Fabrique de la page à ouvrir si elle n'est pas déjà affichée.</param>
 /// <param name="Cible">Repère de l'élément à mettre en lumière (<see cref="Visite.Repere{T}"/>), ou null pour une bulle centrée.</param>
 /// <param name="Raccourci">Raccourci clavier à mettre en avant (facultatif).</param>
 /// <param name="Condition">L'étape n'est montrée que si cette condition est vraie (ex. base mondiale importée).</param>
 public sealed record EtapeVisite(
     string Chapitre, string Titre, string Texte,
-    string? CleePage = null, Func<PageBase>? Page = null,
+    string? TypePage = null, Func<PageBase>? Page = null,
     string? Cible = null, string? Raccourci = null, Func<bool>? Condition = null);
 
 /// <summary>
@@ -40,7 +40,7 @@ public static class Visite
     internal static Grid? Couche { get; set; }
 
     /// <summary>Étapes de la visite (définies dans <see cref="VisiteEtapes"/>).</summary>
-    public static Func<IReadOnlyList<EtapeVisite>> Etapes { get; set; } = () => Array.Empty<EtapeVisite>();
+    public static Func<IReadOnlyList<EtapeVisite>> Etapes { get; set; } = VisiteEtapes.Liste;
 
     public static bool Active { get; private set; }
 
@@ -134,7 +134,7 @@ public static class Visite
         var shell = FenetrePrincipale.Instance;
         try
         {
-            if (shell != null && etape.Page != null && (etape.CleePage == null || !shell.PageActive(etape.CleePage)))
+            if (shell != null && etape.Page != null && shell.PageCourante?.GetType().Name != etape.TypePage)
                 shell.Aller(etape.Page);
 
             _cible = null;

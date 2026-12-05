@@ -44,7 +44,7 @@ public sealed class PageJoueurs : PageBase
                 U.BoutonIcone(Ic.Exporter, "Exporter en CSV (Excel)", () => Tache.Lancer(() => ExporterCsv(Shell.Depot))),
                 U.BoutonIcone(Ic.Notes, "Sauvegarder (JSON)", () => Tache.Lancer(() => ExporterJson(Shell.Depot))),
                 U.BoutonIcone(Ic.Importer, "Restaurer une sauvegarde (JSON)", () => Tache.Lancer(() => ImporterJson(Shell.Depot)))).Col(1));
-        Contenu(U.Pile(16, barre, _resultats));
+        Contenu(U.Pile(16, barre.Repere("joueurs.barre"), _resultats.Repere("joueurs.liste")));
         Remplir();
         return Task.CompletedTask;
     }
@@ -442,9 +442,9 @@ public sealed class PageFicheJoueur : PageBase
             U.Sous("Aucune session de jeu liée. Capturez l'écran de stats de fin de match dans « Mode jeu » et associez-la à ce joueur."),
             U.Bouton("Ouvrir le mode jeu", () => Shell.Aller(() => new PageJeu()), "", Ic.Manette).Gauche()));
 
-        Contenu(U.Pile(18, entete,
-            U.Grille("*,1.5*", 18, U.Pile(18, notes, style), U.Pile(18, evolution, idMonde is long ih ? VuesHistorique.CarteHistorique(ih) : null, saisons)),
-            CarteNoteJeu.Construire(this, j),
+        Contenu(U.Pile(18, entete.Repere("fichej.entete"),
+            U.Grille("*,1.5*", 18, U.Pile(18, notes.Repere("fichej.notes"), style), U.Pile(18, evolution.Repere("fichej.evolution"), idMonde is long ih ? VuesHistorique.CarteHistorique(ih) : null, saisons)),
+            CarteNoteJeu.Construire(this, j).Repere("fichej.notejeu"),
             commentaires));
         return Task.CompletedTask;
     }
@@ -570,7 +570,7 @@ public sealed class PageComparer : PageBase
         Ligne("Saisons suivies", j => j.Carriere.Count, j => j.Carriere.Count.ToString(fr));
 
         Contenu(U.Pile(16, barre,
-            U.Grille("Auto,*", 18, U.Carte(U.Pile(10, U.Section("Profil d'observation"), radar, legende)), U.Carte(t, 8))));
+            U.Grille("Auto,*", 18, U.Carte(U.Pile(10, U.Section("Profil d'observation"), radar, legende)), U.Carte(t, 8)).Repere("comparer.vue")));
         return Task.CompletedTask;
     }
 }

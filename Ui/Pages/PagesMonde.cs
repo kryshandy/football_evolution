@@ -110,7 +110,7 @@ public sealed class PageAccueil : PageBase
                 actions, _barre, _message,
                 U.T("Les données sont mises à jour par leur auteur ; ScoutLink vérifie les nouvelles versions (ETag) et ne retélécharge que si nécessaire. " +
                     "Couverture : premières divisions majeures et compétitions internationales — pas les divisions amateurs.", Theme.TailleSm, null, "Texte2")), 36);
-            Contenu(U.Pile(18, hero, CarteAlertes()));
+            Contenu(U.Pile(18, hero.Repere("accueil.hero"), CarteAlertes()));
             return;
         }
 
@@ -147,7 +147,7 @@ public sealed class PageAccueil : PageBase
                 Palmares("Pépites de 21 ans et moins", "Meilleur indice de forme chez les U21", tableau.jeunes, (Func<LigneMonde, (string, string)>)(j => ("Forme " + j.Indice, Theme.CleNiveau(j.Indice))), () => Classement("forme", 21)),
                 Palmares("Les plus décisifs (6 mois)", "Buts + passes décisives", tableau.decisifs, (Func<LigneMonde, (string, string)>)(j => ($"{j.Buts} B · {j.Passes} PD", "Info")), () => Classement("decisif"))));
 
-        Contenu(U.Pile(18, kpis, CarteAlertes(), grille, CarteImport()));
+        Contenu(U.Pile(18, kpis.Repere("accueil.kpis"), CarteAlertes(), grille.Repere("accueil.palmares"), CarteImport().Repere("accueil.import")));
     }
 
     private static Border CarteAlertes()
@@ -215,7 +215,7 @@ public sealed class PageClassement : PageBase
                 Filtre.Tri, v => Change(f => f with { Tri = v }), 230),
             U.Bouton("Réinitialiser", () => { Filtre = new FiltreMonde(Taille: 50, MinutesMin: 300); Shell.Recharger(); }, "BoutonFantome"));
 
-        Contenu(U.Pile(16, barre, _resultats));
+        Contenu(U.Pile(16, barre.Repere("classement.filtres"), _resultats.Repere("classement.tableau")));
         await Rafraichir();
     }
 
@@ -376,7 +376,7 @@ public sealed class PageFicheMonde : PageBase
                 Tableau.Txt((int)a.rouges > 0 ? "Rouge" : (int)a.jaunes > 0 ? "Jaune" : "—", (int)a.rouges > 0 ? "Danger" : (int)a.jaunes > 0 ? "Attention" : "Texte2"));
         var matchs = U.Carte(U.Pile(10, U.Section("Derniers matchs"), tm.Nombre > 0 ? tm : U.Sous("Aucun match récent dans les données.")));
 
-        Contenu(U.Pile(18, entete, U.Grille("*,1.4*", 18, forme, valeur), VuesHistorique.CarteHistorique(_id), carteSaisons, matchs));
+        Contenu(U.Pile(18, entete.Repere("fiche.entete"), U.Grille("*,1.4*", 18, forme.Repere("fiche.forme"), valeur), VuesHistorique.CarteHistorique(_id).Repere("fiche.historique"), carteSaisons, matchs));
     }
 
     private static string Monde_Lisible(string s) => ImportMonde.Lisible(s);

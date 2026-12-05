@@ -166,7 +166,7 @@ public sealed class PageAlertes : PageBase
                 }, "", Ic.Actualiser).Bulle("Réévalue les règles sur les deux derniers instantanés (utile après avoir ajouté une règle)")).Col(1));
 
         Contenu(U.Pile(16, barre,
-            U.Grille("1.25*,*", 18, CarteAlertes(alertes), U.Pile(16, CarteRegles(regles, filtres), CarteHistorique(dates)))));
+            U.Grille("1.25*,*", 18, CarteAlertes(alertes).Repere("alertes.liste"), U.Pile(16, CarteRegles(regles, filtres).Repere("alertes.regles"), CarteHistorique(dates)))));
     }
 
     private static string Glyphe(AlerteMonde a) => a.Type switch

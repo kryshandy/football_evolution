@@ -42,7 +42,7 @@ public sealed class PageRecherche : PageBase
             Secrets.EstConfiguree ? U.Pastille("Clé configurée", "Accent", Ic.Valider) : null));
 
         Contenu(U.Pile(16,
-            U.Carte(U.Pile(12, U.Ligne(10, _champ, U.BoutonAsync("Rechercher", Chercher, "BoutonPrimaire", Ic.Recherche)), source)),
+            U.Carte(U.Pile(12, U.Ligne(10, _champ, U.BoutonAsync("Rechercher", Chercher, "BoutonPrimaire", Ic.Recherche)), source)).Repere("recherche.champ"),
             _resultats, carteCle));
         if (!string.IsNullOrWhiteSpace(_q)) _ = Chercher();
         else Dispatcher.BeginInvoke(() => _champ.Focus());
@@ -117,19 +117,44 @@ public sealed class PageRecherche : PageBase
 /// <summary>Paramètres : apparence, Observatoire, mode jeu, OCR, sources web, à propos.</summary>
 public sealed class PageParametres : PageBase
 {
+    /// <summary>Enregistre la langue ; toute l'interface étant construite en C#, elle s'applique au redémarrage.</summary>
+    private static async Task ChangerLangue(string code)
+    {
+        if (code == L.Code) return;
+        Preferences.Ecrire("langue", code);
+        string titre = code == "en" ? "Restart ScoutLink?" : "Redémarrer ScoutLink ?";
+        string texte = code == "en"
+            ? "The new language applies after a restart. Restart now?"
+            : "La nouvelle langue s'applique après un redémarrage. Redémarrer maintenant ?";
+        if (!await Dialogue.Confirmer(titre, texte, code == "en" ? "Restart" : "Redémarrer")) return;
+        try
+        {
+            // La nouvelle instance attend que celle-ci libère le verrou d'instance unique (--redemarrage).
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath!, "--redemarrage") { UseShellExecute = false })?.Dispose();
+            FenetrePrincipale.Instance?.Quitter();
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            Notif.Erreur(L.T("Redémarrage impossible : relancez ScoutLink vous-même. ") + ex.Message);
+        }
+    }
+
     public override string Titre => "Paramètres";
     public override string Cle => "parametres";
 
     public override Task ChargerAsync()
     {
-        UIElement Bloc(string titre, string description, params UIElement?[] controles) => U.Carte(U.Grille("280,*", 24,
+        Border Bloc(string titre, string description, params UIElement?[] controles) => U.Carte(U.Grille("280,*", 24,
             U.Pile(4, U.T(titre, Theme.TailleLg, FontWeights.SemiBold), U.Sous(description)),
             U.Pile(12, controles)));
 
-        var apparence = Bloc("Apparence", "Thème sombre « Stade » ou clair. Les animations suivent le réglage Windows.",
+        var choixLangue = U.Liste(L.Langues.Select(l => new U.Choix(l.Code, l.Nom)), L.Code, v => Tache.Lancer(() => ChangerLangue(v)), 200);
+        var apparence = Bloc("Apparence et langue", "Thème sombre « Stade » ou clair, langue de l'interface. Les animations suivent le réglage Windows.",
             U.Segments(
                 U.Segment("Sombre (Stade)", "theme", Theme.Actuelle == Theme.Stade, () => { if (Theme.Actuelle != Theme.Stade) FenetrePrincipale.BasculerTheme(); }),
-                U.Segment("Clair", "theme", Theme.Actuelle == Theme.Clair, () => { if (Theme.Actuelle != Theme.Clair) FenetrePrincipale.BasculerTheme(); })));
+                U.Segment("Clair", "theme", Theme.Actuelle == Theme.Clair, () => { if (Theme.Actuelle != Theme.Clair) FenetrePrincipale.BasculerTheme(); })),
+            U.Etiquette("Langue / Language", choixLangue),
+            U.Bouton("Revoir la visite guidée", () => Visite.Demarrer(), "", Ic.Info).Gauche());
 
         var meta = ServiceMonde.Base.Meta();
         var auto = U.Liste(new U.Choix[] { new("0", "Jamais (manuel)"), new("1", "Chaque jour"), new("7", "Chaque semaine"), new("30", "Chaque mois") },
@@ -211,7 +236,7 @@ public sealed class PageParametres : PageBase
                 "ScoutLink n'est affilié à aucun d'eux et n'interagit jamais avec leur mémoire ou leurs fichiers.", Theme.TailleXs, null, "Texte2"),
             U.Sous($"Raccourcis : Ctrl+K palette · Ctrl+1…7 pages · Ctrl+N nouveau joueur · Alt+← retour · F5 recharger · {ServiceJeu.Raccourci} capture en jeu."));
 
-        Contenu(U.Pile(16, apparence, observatoire, jeu, ocr, sources, apropos));
+        Contenu(U.Pile(16, apparence.Repere("parametres.apparence"), observatoire.Repere("parametres.observatoire"), jeu.Repere("parametres.jeu"), ocr, sources.Repere("parametres.sources"), apropos));
         return Task.CompletedTask;
     }
 }

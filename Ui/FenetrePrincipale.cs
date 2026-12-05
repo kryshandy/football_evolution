@@ -98,6 +98,12 @@ public sealed class FenetrePrincipale : Window, IDisposable
         Grid.SetColumnSpan(couche, 2);
         racine.Children.Add(couche);
         Dialogue.Couche = couche;
+
+        // Visite guidée : au-dessus de tout (notifications et dialogues compris).
+        var visite = new Grid { Visibility = Visibility.Collapsed };
+        Grid.SetColumnSpan(visite, 2);
+        racine.Children.Add(visite);
+        Visite.Couche = visite;
         return racine;
     }
 
@@ -120,6 +126,7 @@ public sealed class FenetrePrincipale : Window, IDisposable
             ((TextBlock)((StackPanel)r.Content).Children[0]).SetBinding(TextBlock.ForegroundProperty, new System.Windows.Data.Binding("Foreground") { Source = r });
             r.Click += (_, _) => Aller(page);
             System.Windows.Automation.AutomationProperties.SetName(r, texte);
+            r.Repere("nav." + cle);
             _nav[cle] = r;
             p.Children.Add(r);
         }
@@ -138,24 +145,37 @@ public sealed class FenetrePrincipale : Window, IDisposable
         Section("Jeu vidéo");
         Entree("jeu", Ic.Manette, "Mode jeu & style", "Ctrl+6", () => new PageJeu());
 
-        var bas = new StackPanel { VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(14) };
-        var reglages = new RadioButton { GroupName = "nav" };
-        reglages.SetResourceReference(StyleProperty, "Nav");
-        reglages.Content = U.Ligne(12, U.Icone(Ic.Reglages, 16), new TextBlock { Text = "Paramètres" });
-        ((TextBlock)((StackPanel)reglages.Content).Children[0]).SetBinding(TextBlock.ForegroundProperty, new System.Windows.Data.Binding("Foreground") { Source = reglages });
-        reglages.Click += (_, _) => Aller(() => new PageParametres());
-        _nav["parametres"] = reglages;
-        bas.Children.Add(reglages);
+        var bas = new StackPanel { Margin = new Thickness(14, 6, 14, 14) };
+        void EntreeBas(string cle, string glyphe, string texte, string raccourci, Func<PageBase> page)
+        {
+            var r = new RadioButton { GroupName = "nav", ToolTip = texte + " (" + raccourci + ")" };
+            r.SetResourceReference(StyleProperty, "Nav");
+            r.Content = U.Ligne(12, U.Icone(glyphe, 16), new TextBlock { Text = texte });
+            ((TextBlock)((StackPanel)r.Content).Children[0]).SetBinding(TextBlock.ForegroundProperty, new System.Windows.Data.Binding("Foreground") { Source = r });
+            r.Click += (_, _) => Aller(page);
+            System.Windows.Automation.AutomationProperties.SetName(r, texte);
+            r.Repere("nav." + cle);
+            _nav[cle] = r;
+            bas.Children.Add(r);
+        }
+        EntreeBas("aide", Ic.Info, "Aide & visite guidée", "F1", () => new PageAide());
+        EntreeBas("parametres", Ic.Reglages, "Paramètres", "Ctrl+7", () => new PageParametres());
         _boutonVoix = U.Bouton("Voix", BasculerVoix, "BoutonFantome", Ic.Micro);
         _boutonVoix.HorizontalContentAlignment = HorizontalAlignment.Left;
         _boutonVoix.ToolTip = "Commande vocale locale (Windows)";
         var theme = U.BoutonIcone(Ic.Lune, "Basculer thème clair / sombre", BasculerTheme);
-        bas.Children.Add(U.Grille("*,Auto", 0, _boutonVoix, theme).Marge(0, 6, 0, 0));
+        bas.Children.Add(U.Grille("*,Auto", 0, _boutonVoix.Repere("nav.voix"), theme.Repere("nav.theme")).Marge(0, 6, 0, 0));
         bas.Children.Add(U.T("Version " + Config.Version, Theme.TailleXs, null, "Texte2").Marge(12, 8, 0, 0));
 
+        // Le menu défile si la fenêtre est basse ; le bas (aide, paramètres, voix, thème) reste toujours visible.
         var g = new Grid();
-        g.Children.Add(p);
-        g.Children.Add(bas);
+        g.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        var defilant = new ScrollViewer { Content = p, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false };
+        g.Children.Add(defilant.Repere("nav"));
+        var separation = new Border { BorderThickness = new Thickness(0, 1, 0, 0), Child = bas }.Lig(1);
+        separation.SetResourceReference(Border.BorderBrushProperty, "Bordure");
+        g.Children.Add(separation);
         var b = new Border { BorderThickness = new Thickness(0, 0, 1, 0), Child = g };
         b.SetResourceReference(Border.BackgroundProperty, "Fond2");
         b.SetResourceReference(Border.BorderBrushProperty, "Bordure");
@@ -170,6 +190,9 @@ public sealed class FenetrePrincipale : Window, IDisposable
             U.Pastille("Ctrl+K", "Info").Col(2));
         recherche.HorizontalContentAlignment = HorizontalAlignment.Stretch;
         recherche.Click += (_, _) => Palette.Ouvrir(this);
+        recherche.Repere("barre.recherche");
+        _puceMonde.Repere("barre.donnees");
+        _puceJeu.Repere("barre.jeu");
         System.Windows.Automation.AutomationProperties.SetName(recherche, "Recherche globale (Ctrl+K)");
 
         _puceMonde.Cursor = Cursors.Hand;
@@ -239,8 +262,9 @@ public sealed class FenetrePrincipale : Window, IDisposable
     {
         bool ctrl = Keyboard.Modifiers.HasFlag(ModifierKeys.Control);
         var touche = e.Key == Key.System ? e.SystemKey : e.Key;
-        if (Dialogue.Couche?.Visibility == Visibility.Visible) return;
-        if (ctrl && touche == Key.K) { Palette.Ouvrir(this); e.Handled = true; }
+        if (Visite.Active || Dialogue.Couche?.Visibility == Visibility.Visible) return;
+        if (touche == Key.F1) { Aller(() => new PageAide()); e.Handled = true; }
+        else if (ctrl && touche == Key.K) { Palette.Ouvrir(this); e.Handled = true; }
         else if (ctrl && touche == Key.N) { PageJoueurs.NouveauJoueur(this); e.Handled = true; }
         else if (ctrl && touche == Key.Q) { Quitter(); e.Handled = true; }
         else if (touche == Key.F5) { Recharger(); e.Handled = true; }
@@ -304,7 +328,19 @@ public sealed class FenetrePrincipale : Window, IDisposable
         if (!string.IsNullOrWhiteSpace(Depot.ErreurChargement)) Notif.Erreur(Depot.ErreurChargement);
         ServiceMonde.ActualiserSiNecessaire(Depot);
         DemarrerAlertes();
+
+        if (DemarrerReduit) { Hide(); return; }
+        // Visite guidée : à la demande (--visite, installateur, raccourci « Guide ») ou au tout premier lancement.
+        if (Program.Option("--visite") || !Visite.DejaVue)
+            LancerVisiteDifferee();
     }
+
+    /// <summary>Démarré avec Windows (--reduit) : la fenêtre reste dans la zone de notification.</summary>
+    public bool DemarrerReduit { get; init; }
+
+    /// <summary>Laisse la première page se charger avant de lancer la visite.</summary>
+    public void LancerVisiteDifferee() =>
+        Dispatcher.BeginInvoke(async () => { await Task.Delay(700); Afficher(); Visite.Demarrer(); }, DispatcherPriority.ApplicationIdle);
 
     /// <summary>Alertes de l'Observatoire : compteur du menu, notifications, historique initial et vérification périodique.</summary>
     private void DemarrerAlertes()
@@ -358,9 +394,11 @@ public sealed class FenetrePrincipale : Window, IDisposable
     {
         // Instance unique : une seconde instance diffuse un message pour nous réafficher.
         uint msgAfficher = Program.RegisterWindowMessage(Program.MessageAfficher);
+        uint msgVisite = Program.RegisterWindowMessage(Program.MessageVisite);
         HwndSource.FromHwnd(new WindowInteropHelper(this).Handle)?.AddHook((IntPtr h, int msg, IntPtr w, IntPtr l, ref bool traite) =>
         {
             if (msg == msgAfficher) { Afficher(); traite = true; }
+            else if (msg == msgVisite) { Afficher(); if (!Visite.Active) LancerVisiteDifferee(); traite = true; }
             return IntPtr.Zero;
         });
 
@@ -368,7 +406,8 @@ public sealed class FenetrePrincipale : Window, IDisposable
         try { _barre.Icon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath ?? "") ?? System.Drawing.SystemIcons.Application; }
         catch (Exception ex) when (ex is ArgumentException or IOException) { _barre.Icon = System.Drawing.SystemIcons.Application; }
         _barre.ContextMenuStrip.Items.Add("Afficher ScoutLink", null, (_, _) => Afficher());
-        _barre.ContextMenuStrip.Items.Add("Capturer les stats du jeu", null, (_, _) => ServiceJeu.CaptureRaccourci());
+        _barre.ContextMenuStrip.Items.Add(L.T("Capturer les stats du jeu"), null, (_, _) => ServiceJeu.CaptureRaccourci());
+        _barre.ContextMenuStrip.Items.Add(L.T("Visite guidée"), null, (_, _) => { Afficher(); if (!Visite.Active) LancerVisiteDifferee(); });
         _barre.ContextMenuStrip.Items.Add("-");
         _barre.ContextMenuStrip.Items.Add("Quitter", null, (_, _) => Quitter());
         _barre.DoubleClick += (_, _) => Afficher();

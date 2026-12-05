@@ -52,7 +52,7 @@ public sealed class PagePepites : PageBase
             U.T("Survolez le score d'un joueur pour voir son calcul détaillé. La forme est l'indice ScoutLink (minutes, production décisive, " +
                 "valeur, discipline, niveau de compétition et, si ClubElo est actif, force des adversaires).", Theme.TailleXs, null, "Texte2")), 16);
 
-        Contenu(U.Pile(16, barre, formule, _resultats));
+        Contenu(U.Pile(16, barre.Repere("pepites.filtres"), formule.Repere("pepites.formule"), _resultats.Repere("pepites.liste")));
         await Rafraichir();
     }
 

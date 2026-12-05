@@ -112,7 +112,7 @@ public sealed class PageClubsCompetitions : PageBase
                 : "Force Elo indisponible : actualisez les données pour télécharger ClubElo.";
 
         Contenu(U.Pile(18,
-            U.Carte(U.Pile(10, U.Section("Rechercher un club"), recherche, _clubs), 16),
+            U.Carte(U.Pile(10, U.Section("Rechercher un club"), recherche, _clubs), 16).Repere("clubs.recherche"),
             U.Carte(U.Pile(10, U.Section("Championnats"), t.Nombre > 0 ? t : U.Sous("Aucun championnat dans les données."),
                 U.T("Forme moyenne : indice de forme moyen des joueurs de l'effectif ayant joué récemment. " + noteElo, Theme.TailleXs, null, "Texte2")), 8)));
         await RafraichirClubs();
