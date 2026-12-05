@@ -42,13 +42,32 @@ public static class ServiceJeu
     }
 
     /// <summary>Appelé par le raccourci global, sur le thread UI : capture puis traitement en tâche de fond.</summary>
-    public static void CaptureRaccourci()
+    public static void CaptureRaccourci() => Capturer(depuisMenu: false);
+
+    /// <summary>
+    /// Depuis le menu de la zone de notification, la fenêtre au premier plan est la barre des tâches :
+    /// on vise alors la fenêtre principale du jeu détecté.
+    /// </summary>
+    public static void CaptureMenu() => Capturer(depuisMenu: true);
+
+    private static void Capturer(bool depuisMenu)
     {
+        var detecte = Surveillance?.Actuel;
+        IntPtr hwnd; int pid;
+        if (depuisMenu)
+        {
+            hwnd = detecte != null ? CaptureFenetre.FenetreDuProcessus(detecte.Pid) : IntPtr.Zero;
+            pid = detecte?.Pid ?? 0;
+            if (hwnd == IntPtr.Zero)
+            {
+                Notifier?.Invoke("Aucun jeu détecté", "Affichez l'écran de statistiques dans le jeu puis appuyez sur " + Raccourci + ".");
+                return;
+            }
+        }
+        else (hwnd, pid) = CaptureFenetre.PremierPlan();
         if (Interlocked.Exchange(ref _enCours, 1) == 1) return; // pas de double capture
         // La fenêtre visée est relevée immédiatement ; la capture (Windows.Graphics.Capture peut attendre
         // une trame) et l'OCR se font en tâche de fond pour ne pas figer l'interface.
-        var (hwnd, pid) = CaptureFenetre.PremierPlan();
-        var detecte = Surveillance?.Actuel;
         string jeu = detecte != null && detecte.Pid == pid ? detecte.Nom : "Jeu (fenêtre au premier plan)";
         _ = Task.Run(async () =>
         {

@@ -11,9 +11,11 @@ public static class ConnexionWeb
     {
         var handler = new HttpClientHandler
         {
-            AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate | DecompressionMethods.Brotli
+            AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate | DecompressionMethods.Brotli,
+            MaxAutomaticRedirections = 3
         };
-        Http = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(Config.TimeoutWebSecondes) };
+        // Réponses lues en mémoire plafonnées à 16 Mo (les gros téléchargements de l'import sont lus en flux).
+        Http = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(Config.TimeoutWebSecondes), MaxResponseContentBufferSize = 16 * 1024 * 1024 };
         Http.DefaultRequestHeaders.UserAgent.ParseAdd(Config.UserAgent);
         Http.DefaultRequestHeaders.AcceptLanguage.ParseAdd("fr-FR,fr;q=0.9,en;q=0.8");
     }

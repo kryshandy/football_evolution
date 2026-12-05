@@ -114,7 +114,7 @@ public static class Config
                 ["OcrZoneHauteur"] = OcrZoneHauteur
             };
             Emplacements.EcrireAtomique(_cheminUtilisateur,
-                JsonSerializer.Serialize(obj, _json));
+                JsonSerializer.Serialize(obj, _json), sauvegarde: false); // peut avoir contenu une clé en clair (ancien format)
         }
     }
 

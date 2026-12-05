@@ -38,12 +38,17 @@ public static class Emplacements
         return cible;
     }
 
-    /// <summary>Écrit d'abord dans un fichier temporaire, garde une copie de secours, puis remplace.</summary>
-    public static void EcrireAtomique(string chemin, string contenu)
+    /// <summary>
+    /// Écrit d'abord dans un fichier temporaire, garde une copie de secours, puis remplace.
+    /// <paramref name="sauvegarde"/> = false pour les fichiers sensibles (clés, configuration) : aucune copie n'est
+    /// conservée et une ancienne copie éventuelle (qui pourrait contenir une valeur en clair) est supprimée.
+    /// </summary>
+    public static void EcrireAtomique(string chemin, string contenu, bool sauvegarde = true)
     {
         string temporaire = chemin + ".tmp";
         File.WriteAllText(temporaire, contenu);
-        if (File.Exists(chemin)) File.Copy(chemin, chemin + ".bak", true);
+        if (sauvegarde && File.Exists(chemin)) File.Copy(chemin, chemin + ".bak", true);
         File.Move(temporaire, chemin, true);
+        if (!sauvegarde && File.Exists(chemin + ".bak")) File.Delete(chemin + ".bak");
     }
 }

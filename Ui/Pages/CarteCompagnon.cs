@@ -97,7 +97,12 @@ public sealed class CarteCompagnon : Border
             U.Sous("Scannez le QR code avec l'appareil photo du téléphone (connecté au même Wi-Fi), ou saisissez l'adresse :"),
             champ,
             U.Ligne(10,
-                U.Bouton("Copier l'adresse", () => { Clipboard.SetText(url); Notif.Info("Adresse copiée."); }, "", Ic.Lien),
+                U.Bouton("Copier l'adresse", () =>
+                {
+                    // Le presse-papiers peut être verrouillé un instant par une autre application.
+                    try { Clipboard.SetText(url); Notif.Info("Adresse copiée."); }
+                    catch (System.Runtime.InteropServices.COMException ex) { Journal.Erreur("Presse-papiers occupé", ex); Notif.Erreur("Presse-papiers occupé : réessayez."); }
+                }, "", Ic.Lien),
                 U.Bouton("Arrêter", () => { CompagnonMobile.Arreter(); Reconstruire(); }, "BoutonFantome", Ic.Fermer)),
             _restant, _photos);
         return U.Grille("Auto,*", 20, qr, droite.Col(1));

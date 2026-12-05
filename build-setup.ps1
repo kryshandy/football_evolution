@@ -102,7 +102,8 @@ if (Test-Path $mpcmd) {
     Write-Host '== Analyse Microsoft Defender'
     $res = & $mpcmd -Scan -ScanType 3 -File $setup -DisableRemediation 2>&1 | Out-String
     if ($LASTEXITCODE -eq 0) { $verdict = 'aucune menace détectée' }
-    elseif ($res -match 'found \d+ threats|menace') { throw "Defender signale une menace :`n$res" }
+    elseif ($LASTEXITCODE -eq 2 -or $res -match 'found \d+ threats|menace') { throw "Defender signale une menace :`n$res" }
+    elseif ($env:CI) { throw "Analyse Defender impossible en intégration continue (code $LASTEXITCODE) :`n$res" }
     else { $verdict = "analyse impossible (code $LASTEXITCODE)" }
 }
 

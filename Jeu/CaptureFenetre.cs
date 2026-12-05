@@ -65,6 +65,13 @@ public static class CaptureFenetre
         return GetWindowThreadProcessId(h, out uint pid) == 0 ? (h, 0) : (h, (int)pid);
     }
 
+    /// <summary>Fenêtre principale d'un processus (0 s'il est terminé ou n'a pas de fenêtre).</summary>
+    public static IntPtr FenetreDuProcessus(int pid)
+    {
+        try { using var p = System.Diagnostics.Process.GetProcessById(pid); return p.MainWindowHandle; }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException) { return IntPtr.Zero; }
+    }
+
     private static Rectangle Limites(IntPtr hwnd)
     {
         if (DwmGetWindowAttribute(hwnd, DWMWA_EXTENDED_FRAME_BOUNDS, out var r, Marshal.SizeOf<RECT>()) != 0)

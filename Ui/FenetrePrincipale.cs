@@ -30,6 +30,7 @@ public sealed class FenetrePrincipale : Window, IDisposable
     private readonly Border _compteurAlertes = new() { Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
     private bool _ballonAlertes;
     private readonly List<RegisteredWaitHandle> _attentes = new();
+    private WindowState _etatHorsReduction = WindowState.Normal;
     private readonly Stack<Func<PageBase>> _historique = new();
     private Func<PageBase>? _fabriqueCourante;
     private PageBase? _page;
@@ -412,7 +413,7 @@ public sealed class FenetrePrincipale : Window, IDisposable
         try { _barre.Icon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath ?? "") ?? System.Drawing.SystemIcons.Application; }
         catch (Exception ex) when (ex is ArgumentException or IOException) { _barre.Icon = System.Drawing.SystemIcons.Application; }
         _barre.ContextMenuStrip.Items.Add("Afficher ScoutLink", null, (_, _) => Afficher());
-        _barre.ContextMenuStrip.Items.Add(L.T("Capturer les stats du jeu"), null, (_, _) => ServiceJeu.CaptureRaccourci());
+        _barre.ContextMenuStrip.Items.Add(L.T("Capturer les stats du jeu"), null, (_, _) => ServiceJeu.CaptureMenu());
         _barre.ContextMenuStrip.Items.Add(L.T("Visite guidée"), null, (_, _) => { Afficher(); if (!Visite.Active) LancerVisiteDifferee(); });
         _barre.ContextMenuStrip.Items.Add("-");
         _barre.ContextMenuStrip.Items.Add("Quitter", null, (_, _) => Quitter());
@@ -428,10 +429,16 @@ public sealed class FenetrePrincipale : Window, IDisposable
         Serveur.Voix = _voix;
     }
 
+    protected override void OnStateChanged(EventArgs e)
+    {
+        if (WindowState != WindowState.Minimized) _etatHorsReduction = WindowState;
+        base.OnStateChanged(e);
+    }
+
     public void Afficher()
     {
         Show();
-        if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+        if (WindowState == WindowState.Minimized) WindowState = _etatHorsReduction; // garde « agrandie » après un démarrage réduit
         Activate();
     }
 
@@ -566,7 +573,7 @@ public sealed class FenetrePrincipale : Window, IDisposable
                 Left = l; Top = t;
             }
             Width = w; Height = h;
-            if (N("state", 0) == 2) WindowState = WindowState.Maximized;
+            if (N("state", 0) == 2) WindowState = _etatHorsReduction = WindowState.Maximized;
         }
         catch (Exception ex) when (ex is JsonException or IOException) { Journal.Erreur("Position de la fenêtre illisible.", ex); }
     }
@@ -580,7 +587,7 @@ public sealed class FenetrePrincipale : Window, IDisposable
             File.WriteAllText(CheminPosition, JsonSerializer.Serialize(new
             {
                 left = r.Left, top = r.Top, width = r.Width, height = r.Height,
-                state = WindowState == WindowState.Maximized ? 2 : 0
+                state = (WindowState == WindowState.Minimized ? _etatHorsReduction : WindowState) == WindowState.Maximized ? 2 : 0
             }));
         }
         catch (IOException ex) { Journal.Erreur("Position de la fenêtre non sauvegardée.", ex); }

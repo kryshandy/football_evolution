@@ -28,6 +28,9 @@ VersionInfoProductName={#AppName}
 VersionInfoDescription=Installation de ScoutLink - observatoire du football
 VersionInfoCopyright=© 2026 {#AppPublisher}
 DefaultDirName={localappdata}\Programs\{#AppName}
+; Dossier fixe et dédié : la désinstallation peut le supprimer entièrement sans risque pour d'autres fichiers.
+DisableDirPage=yes
+UsePreviousAppDir=no
 DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
@@ -85,9 +88,19 @@ Name: "demarrage"; Description: "{cm:TacheDemarrage}"; GroupDescription: "{cm:Gr
 Name: "visite"; Description: "{cm:TacheVisite}"; GroupDescription: "{cm:GroupeOptions}"
 
 [InstallDelete]
-; Une mise à jour repart d'un dossier propre (l'ancienne 2.0 était un exe unique) : seules les données de
-; l'utilisateur, rangées ailleurs (%LOCALAPPDATA%\ScoutLink), sont conservées.
-Type: filesandordirs; Name: "{app}\*"
+; Une mise à jour retire les fichiers des versions précédentes (bibliothèques renommées ou supprimées) avant de copier
+; les nouveaux. Liste ciblée : uniquement ce que ScoutLink installe lui-même, jamais un joker sur tout le dossier.
+; Les données de l'utilisateur sont rangées ailleurs (%LOCALAPPDATA%\ScoutLink) et ne sont jamais touchées.
+Type: files; Name: "{app}\*.dll"
+Type: files; Name: "{app}\ScoutLink.exe"
+Type: files; Name: "{app}\createdump.exe"
+Type: files; Name: "{app}\*.json"
+Type: files; Name: "{app}\*.pdb"
+Type: files; Name: "{app}\LISEZMOI.md"
+Type: filesandordirs; Name: "{app}\docs"
+Type: filesandordirs; Name: "{app}\fr"
+Type: filesandordirs; Name: "{app}\en"
+Type: filesandordirs; Name: "{app}\runtimes"
 
 [Files]
 Source: "..\publish\ScoutLink\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs

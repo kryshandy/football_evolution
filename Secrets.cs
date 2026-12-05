@@ -41,7 +41,7 @@ public static class Secrets
     public static void Definir(string cle)
     {
         byte[] bytes = ProtectedData.Protect(Encoding.UTF8.GetBytes(cle.Trim()), null, DataProtectionScope.CurrentUser);
-        Emplacements.EcrireAtomique(Chemin, Prefixe + Convert.ToBase64String(bytes));
+        Emplacements.EcrireAtomique(Chemin, Prefixe + Convert.ToBase64String(bytes), sauvegarde: false);
     }
 
     public static bool EstConfiguree => Cle != "";
