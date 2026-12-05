@@ -1,0 +1,48 @@
+name: Release
+
+# Une étiquette vX.Y.Z construit l'installateur (tests compris) et publie une Release GitHub
+# avec le setup et son empreinte SHA-256.
+on:
+  push:
+    tags: [ 'v*' ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  installateur:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Installer .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Installer Inno Setup 6
+        shell: pwsh
+        run: |
+          if (-not (Test-Path 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe')) {
+            choco install innosetup --no-progress -y
+          }
+
+      - name: Construire l'installateur
+        shell: pwsh
+        # Signature : définir le secret SCOUTLINK_CERT_EMPREINTE et importer le certificat au préalable.
+        run: ./build-setup.ps1
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ScoutLink-Setup
+          path: dist\*
+
+      - name: Publier la release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/ScoutLink-Setup-*.exe
+            dist/ScoutLink-Setup-*.exe.sha256
+          generate_release_notes: true

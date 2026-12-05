@@ -7,8 +7,24 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <RootNamespace>ScoutLink</RootNamespace>
-    <Version>2.0.0</Version>
+    <Version>2.1.0</Version>
+    <FileVersion>2.1.0.0</FileVersion>
+    <AssemblyVersion>2.1.0.0</AssemblyVersion>
+    <!-- Métadonnées complètes de l'exécutable : un binaire qui décrit clairement son éditeur
+         et son rôle est mieux traité par les antivirus et par Windows SmartScreen. -->
     <Product>ScoutLink</Product>
+    <AssemblyTitle>ScoutLink</AssemblyTitle>
+    <Description>ScoutLink - observatoire du football et compagnon de jeu</Description>
+    <Company>Tchuente Krys</Company>
+    <Authors>Tchuente Krys</Authors>
+    <Copyright>© 2026 Tchuente Krys</Copyright>
+    <NeutralLanguage>fr-FR</NeutralLanguage>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Deterministic>true</Deterministic>
+    <!-- Seules les ressources françaises et anglaises du runtime sont publiées. -->
+    <SatelliteResourceLanguages>fr;en</SatelliteResourceLanguages>
+    <!-- Copies de travail (worktrees), publications et installateurs ne font jamais partie du projet. -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);.claude\**;publish\**;dist\**;installer\**</DefaultItemExcludes>
     <UseWindowsForms>true</UseWindowsForms>
     <UseWPF>true</UseWPF>
     <ApplicationIcon>ScoutLink.ico</ApplicationIcon>

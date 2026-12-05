@@ -1,0 +1,30 @@
+﻿Welcome to ScoutLink 2.1
+=========================
+
+ScoutLink tracks real football players worldwide and assists you while you play a football game on PC, console or mobile.
+
+WHAT YOU CAN DO
+---------------
+1. World Observatory
+   About 50,000 real professional players (open data, CC0 licence), updated every week. An explained 0-100 form index, a filterable world ranking and detailed player pages.
+
+2. History and alerts
+   Each player's form is recorded at every update to draw its curve over time. Alerts notify you (form threshold, market value rise, transfer...).
+
+3. Clubs, leagues and hidden gems
+   Club strength (ClubElo), squads, and a detector of undervalued young talents.
+
+4. My players
+   Your scouting files: ratings, progress, seasons, notes, comparison, in-game rating versus reality, PDF report.
+
+5. Game mode
+   ScoutLink detects your game (EA SPORTS FC, eFootball, Football Manager, UFL). On the end-of-match statistics screen, press Ctrl+Shift+S: the stats are read automatically. On console or mobile, take a photo of the screen with your phone (mobile companion) or import an image. An analysis of your play style shows your strengths and weaknesses.
+
+A GUIDED TOUR will show you all of this on first launch. You can start it again at any time from the Help menu (F1 key).
+
+RESPECTING YOUR PC
+------------------
+- Installs in your account only, without administrator rights.
+- No game memory reading, no injection: compatible with anti-cheat systems.
+- No service, no scheduled task; starting with Windows is optional (a simple shortcut).
+- Your data stays on your PC (%LOCALAPPDATA%\ScoutLink). API keys are encrypted by Windows.

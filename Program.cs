@@ -6,6 +6,7 @@ using ScoutLink.Ui;
 public static class Program
 {
     internal const string MessageAfficher = "ScoutLink.AfficherFenetre";
+    internal const string NomMutex = @"Local\ScoutLink_Instance";
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     internal static extern uint RegisterWindowMessage(string lpString);
@@ -18,7 +19,9 @@ public static class Program
     [STAThread]
     public static void Main()
     {
-        using var mutex = new Mutex(true, @"Local\ScoutLink_" + Config.Version, out bool premiereInstance);
+        // Nom fixe (indépendant de la version) : l'installateur peut ainsi fermer proprement
+        // n'importe quelle version en cours d'exécution avant une mise à jour.
+        using var mutex = new Mutex(true, NomMutex, out bool premiereInstance);
         if (!premiereInstance)
         {
             // Une instance tourne déjà : on lui demande de se réafficher.

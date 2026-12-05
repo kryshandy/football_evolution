@@ -7,7 +7,7 @@ public static class Config
     private static readonly JsonSerializerOptions _json = new() { WriteIndented = true };
     private static string _cheminUtilisateur = Emplacements.Chemin("config.json");
 
-    public static string Version { get; private set; } = "2.0.0";
+    public static string Version { get; private set; } = "2.1.0";
     public static int SeuilBonneProgression { get; private set; } = 3;
     public static int SeuilElite { get; private set; } = 90;
     public static int DureeCacheHeures { get; private set; } = 24;
@@ -17,7 +17,7 @@ public static class Config
     public static int TimeoutWebSecondes { get; private set; } = 15;
     public static int NbTentativesWeb { get; private set; } = 3;
     public static int DelaiRetryMillises { get; private set; } = 500;
-    public static string UserAgent { get; private set; } = "ScoutLink/2.0 (+local desktop app)";
+    public static string UserAgent { get; private set; } = "ScoutLink/2.1 (+local desktop app)";
     public static bool SourceWikipediaActive { get; private set; } = true;
     public static bool SourceTheSportsDbActive { get; private set; } = true;
     public static bool SourceWikidataActive { get; private set; } = true;

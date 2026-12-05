@@ -22,3 +22,6 @@ Thumbs.db
 
 # Installateur généré
 dist/
+
+# Copies de travail temporaires (worktrees)
+.claude/worktrees/

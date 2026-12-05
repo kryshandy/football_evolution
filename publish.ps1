@@ -1,5 +1,6 @@
 ﻿<#
-    Publie ScoutLink en un seul exécutable Windows.
+    Publie ScoutLink dans un dossier (publication classique, sans exe auto-extractible :
+    c'est ce qui évite les faux positifs des antivirus). Pour l'installateur, utilisez build-setup.ps1.
     Essaie d'abord self-contained (aucun .NET à installer chez l'utilisateur).
     Si les packs runtime ne peuvent pas être téléchargés, repli framework-dependent
     (nécessite .NET 10 installé, mais fonctionne hors ligne).
@@ -13,13 +14,12 @@ $sortie = Join-Path $PSScriptRoot 'publish\ScoutLink'
 Write-Host 'Nettoyage de la publication précédente…'
 if (Test-Path $sortie) { Remove-Item $sortie -Recurse -Force }
 
-# IncludeNativeLibrariesForSelfExtract : la bibliothèque native SQLite (e_sqlite3.dll) est embarquée dans l'exe
-# dans les deux modes ; sans elle, l'Observatoire mondial ne pourrait pas ouvrir sa base.
-$commun = @($projet, '--configuration', 'Release', '-p:PublishSingleFile=true', '-p:IncludeNativeLibrariesForSelfExtract=true', '--output', $sortie)
+# Dossier classique : ScoutLink.exe, ScoutLink.dll et les bibliothèques (dont e_sqlite3.dll) côte à côte.
+$commun = @($projet, '--configuration', 'Release', '-p:PublishSingleFile=false', '-p:DebugType=none', '--output', $sortie)
 $selfContained = $commun + @('--runtime', 'win-x64', '--self-contained', 'true')
 $frameworkDep = $commun + @('--runtime', 'win-x64', '--self-contained', 'false')
 
-Write-Host 'Publication self-contained (win-x64, fichier unique)…'
+Write-Host 'Publication self-contained (win-x64, dossier)…'
 dotnet publish @selfContained 2>&1 | Out-Host
 $code = $LASTEXITCODE
 $mode = 'self-contained'
