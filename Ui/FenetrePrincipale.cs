@@ -1,4 +1,4 @@
-using System.Runtime.InteropServices;
+﻿using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
@@ -371,6 +371,7 @@ public sealed class FenetrePrincipale : Window, IDisposable
         _raccourci?.Dispose();
         _voix?.Dispose();
         ServiceJeu.Surveillance?.Dispose();
+        CompagnonMobile.Arreter();
         if (_barre != null) { _barre.Visible = false; _barre.Dispose(); }
     }
 
