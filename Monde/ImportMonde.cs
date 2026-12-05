@@ -50,17 +50,56 @@ public static class ImportMonde
             if (!rep.IsSuccessStatusCode)
                 throw new HttpRequestException($"{nom} : le serveur a répondu {(int)rep.StatusCode} ({rep.ReasonPhrase}).");
 
-            string tmp = cible + ".part";
             await using (var src = await rep.Content.ReadAsStreamAsync(cts.Token))
-            await using (var dst = File.Create(tmp))
-                await src.CopyToAsync(dst, 1 << 16, cts.Token);
-            File.Move(tmp, cible, true);
+                await EcrireBorneAsync(src, cible, rep.Content.Headers.ContentLength, TailleMaxTelechargement, cts.Token);
             meta[nom] = new MetaFichier(rep.Headers.ETag?.ToString(), rep.Content.Headers.LastModified);
             change = true;
             i++;
         }
         File.WriteAllText(metaChemin, JsonSerializer.Serialize(meta));
         return change;
+    }
+
+    /// <summary>Taille maximale acceptée pour un fichier téléchargé (octets).</summary>
+    public const long TailleMaxTelechargement = 1_500_000_000L;
+
+    /// <summary>
+    /// Copie le flux vers « cible.part » puis le renomme en « cible » une fois terminé.
+    /// Abandonne (InvalidDataException) si la taille annoncée ou lue dépasse <paramref name="max"/> ;
+    /// le fichier .part est toujours supprimé quand le téléchargement n'a pas abouti.
+    /// </summary>
+    public static async Task EcrireBorneAsync(Stream src, string cible, long? tailleAnnoncee, long max, CancellationToken ct)
+    {
+        if (tailleAnnoncee is long annoncee && annoncee > max)
+            throw new InvalidDataException($"{Path.GetFileName(cible)} : taille annoncée ({annoncee:N0} octets) supérieure à la limite autorisée ({max:N0}).");
+        string tmp = cible + ".part";
+        bool reussi = false;
+        try
+        {
+            await using (var dst = File.Create(tmp))
+            {
+                var tampon = new byte[1 << 16];
+                long total = 0;
+                int n;
+                while ((n = await src.ReadAsync(tampon.AsMemory(), ct).ConfigureAwait(false)) > 0)
+                {
+                    total += n;
+                    if (total > max)
+                        throw new InvalidDataException($"{Path.GetFileName(cible)} : téléchargement interrompu, taille supérieure à la limite autorisée ({max:N0} octets).");
+                    await dst.WriteAsync(tampon.AsMemory(0, n), ct).ConfigureAwait(false);
+                }
+            }
+            File.Move(tmp, cible, true);
+            reussi = true;
+        }
+        finally
+        {
+            if (!reussi)
+            {
+                try { File.Delete(tmp); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Journal.Erreur("Suppression du fichier partiel impossible : " + tmp, ex); }
+            }
+        }
     }
 
     private static System.Net.Http.Headers.EntityTagHeaderValue? EntityTagHeaderValueTry(string s) =>

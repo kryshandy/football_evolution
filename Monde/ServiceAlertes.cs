@@ -73,26 +73,64 @@ public static class ServiceAlertes
         };
     }
 
+    private static bool TenterLire<T>(string chemin, out T? valeur) where T : class
+    {
+        try
+        {
+            valeur = JsonSerializer.Deserialize<T>(File.ReadAllText(chemin), _json);
+            if (valeur != null) return true;
+        }
+        catch (Exception ex) when (ex is JsonException or IOException or NotSupportedException or UnauthorizedAccessException)
+        {
+            Journal.Erreur("Lecture impossible : " + Path.GetFileName(chemin), ex);
+        }
+        valeur = null;
+        return false;
+    }
+
+    /// <summary>
+    /// Lecture tolérante : fichier principal, sinon copie « .bak » (restaurée), sinon le fichier corrompu est
+    /// mis de côté (« .corrompu-aaaaMMjjHHmmss ») et l'appelant repart des valeurs par défaut.
+    /// La copie de secours n'est jamais écrasée par des valeurs par défaut.
+    /// </summary>
+    private static bool LireAvecSecours<T>(string chemin, out T? valeur) where T : class
+    {
+        string bak = chemin + ".bak";
+        bool principalExiste = File.Exists(chemin);
+        if (principalExiste && TenterLire(chemin, out valeur)) return true;
+        if (File.Exists(bak) && TenterLire(bak, out valeur))
+        {
+            Journal.Info($"{Path.GetFileName(chemin)} restauré depuis la copie de secours.");
+            try { File.Copy(bak, chemin, true); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Journal.Erreur("Restauration de " + Path.GetFileName(chemin), ex); }
+            return true;
+        }
+        if (principalExiste)
+        {
+            string quarantaine = chemin + ".corrompu-" + DateTime.Now.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture);
+            try
+            {
+                File.Move(chemin, quarantaine, true);
+                Journal.Info($"{Path.GetFileName(chemin)} illisible : mis de côté dans {Path.GetFileName(quarantaine)}.");
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Journal.Erreur("Mise de côté de " + Path.GetFileName(chemin), ex); }
+        }
+        valeur = null;
+        return false;
+    }
+
     public static List<RegleAlerte> Regles()
     {
         lock (_verrou)
         {
-            if (!File.Exists(CheminRegles))
+            if (!LireAvecSecours<List<RegleAlerte>>(CheminRegles, out var l) || l == null)
             {
                 var defaut = ReglesParDefaut();
-                EcrireRegles(defaut);
+                try { EcrireRegles(defaut); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Journal.Erreur("Écriture des règles d'alerte par défaut impossible", ex); }
                 return defaut;
             }
-            try
-            {
-                var l = JsonSerializer.Deserialize<List<RegleAlerte>>(File.ReadAllText(CheminRegles), _json) ?? new();
-                return l.Where(r => r != null && Enum.IsDefined(r.Type)).Select(r => r.Normaliser()).ToList();
-            }
-            catch (Exception ex) when (ex is JsonException or IOException or NotSupportedException)
-            {
-                Journal.Erreur("Règles d'alerte illisibles (copie de secours : alertes-regles.json.bak).", ex);
-                return new();
-            }
+            return l.Where(r => r != null && Enum.IsDefined(r.Type)).Select(r => r.Normaliser()).ToList();
         }
     }
 
@@ -180,22 +218,30 @@ public static class ServiceAlertes
     {
         lock (_verrou)
         {
-            if (!File.Exists(CheminAlertes)) return new();
-            try
-            {
-                return (JsonSerializer.Deserialize<List<AlerteMonde>>(File.ReadAllText(CheminAlertes), _json) ?? new())
-                    .Where(a => a != null && a.Id.Length > 0).ToList();
-            }
-            catch (Exception ex) when (ex is JsonException or IOException or NotSupportedException)
-            {
-                Journal.Erreur("Alertes illisibles (copie de secours : alertes.json.bak).", ex);
-                return new();
-            }
+            if (!LireAvecSecours<List<AlerteMonde>>(CheminAlertes, out var l) || l == null) return new();
+            return l.Where(a => a != null && a.Id.Length > 0).ToList();
         }
     }
 
     private static void EcrireAlertes(List<AlerteMonde> l) =>
         Emplacements.EcrireAtomique(CheminAlertes, JsonSerializer.Serialize(l, _json));
+
+    // Identifiants d'alertes déjà vues (même supprimées) : évite qu'une réévaluation des mêmes données les ressuscite.
+
+    /// <summary>Nombre maximal d'identifiants d'alertes déjà vues conservés.</summary>
+    public const int VuesMax = 5000;
+
+    private static string CheminVues => Path.Combine(Dossier, "alertes-vues.json");
+
+    private static List<string> LireVues() =>
+        LireAvecSecours<List<string>>(CheminVues, out var v) && v != null ? v.Where(s => !string.IsNullOrEmpty(s)).ToList() : new();
+
+    private static void EcrireVues(List<string> vues)
+    {
+        if (vues.Count > VuesMax) vues.RemoveRange(0, vues.Count - VuesMax);
+        try { Emplacements.EcrireAtomique(CheminVues, JsonSerializer.Serialize(vues, _json)); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Journal.Erreur("Écriture des alertes déjà vues impossible", ex); }
+    }
 
     public static int NonLues() => Alertes().Count(a => !a.Lue);
 
@@ -207,11 +253,15 @@ public static class ServiceAlertes
         {
             var l = Alertes();
             var ids = l.Select(a => a.Id).ToHashSet(StringComparer.Ordinal);
+            var vues = LireVues();
+            ids.UnionWith(vues);
             ajoutees = nouvelles.Where(a => ids.Add(a.Id)).ToList();
             if (ajoutees.Count == 0) return ajoutees;
             l.InsertRange(0, ajoutees);
             if (l.Count > AlertesMax) l.RemoveRange(AlertesMax, l.Count - AlertesMax);
             EcrireAlertes(l);
+            vues.AddRange(ajoutees.Select(a => a.Id));
+            EcrireVues(vues);
         }
         Signaler();
         return ajoutees;
@@ -251,9 +301,14 @@ public static class ServiceAlertes
         lock (_verrou)
         {
             var l = Alertes();
+            var supprimees = l.Where(a => a.Lue).Select(a => a.Id).ToList();
             n = l.RemoveAll(a => a.Lue);
             if (n == 0) return 0;
             EcrireAlertes(l);
+            var vues = LireVues();
+            var connues = vues.ToHashSet(StringComparer.Ordinal);
+            vues.AddRange(supprimees.Where(connues.Add));
+            EcrireVues(vues);
         }
         Signaler();
         return n;
