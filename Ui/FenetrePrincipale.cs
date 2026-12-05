@@ -27,6 +27,8 @@ public sealed class FenetrePrincipale : Window, IDisposable
     private readonly Button _retour;
     private readonly Border _puceMonde = new();
     private readonly Border _puceJeu = new();
+    private readonly Border _compteurAlertes = new() { Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+    private bool _ballonAlertes;
     private readonly Stack<Func<PageBase>> _historique = new();
     private Func<PageBase>? _fabriqueCourante;
     private PageBase? _page;
@@ -112,7 +114,7 @@ public sealed class FenetrePrincipale : Window, IDisposable
         void Section(string t) => p.Children.Add(U.T(t.ToUpperInvariant(), 10.5, FontWeights.SemiBold, "Texte2").Marge(12, 16, 0, 6));
         void Entree(string cle, string glyphe, string texte, string raccourci, Func<PageBase> page)
         {
-            var r = new RadioButton { GroupName = "nav", ToolTip = texte + " (" + raccourci + ")" };
+            var r = new RadioButton { GroupName = "nav", ToolTip = raccourci.Length > 0 ? texte + " (" + raccourci + ")" : texte };
             r.SetResourceReference(StyleProperty, "Nav");
             r.Content = U.Ligne(12, U.Icone(glyphe, 16).Couleur("Texte2"), new TextBlock { Text = texte });
             ((TextBlock)((StackPanel)r.Content).Children[0]).SetBinding(TextBlock.ForegroundProperty, new System.Windows.Data.Binding("Foreground") { Source = r });
@@ -125,6 +127,8 @@ public sealed class FenetrePrincipale : Window, IDisposable
         Section("Observatoire mondial");
         Entree("accueil", Ic.Accueil, "Tableau de bord", "Ctrl+1", () => new PageAccueil());
         Entree("classement", Ic.Monde, "Classement mondial", "Ctrl+2", () => new PageClassement());
+        Entree("alertes", VuesHistorique.Cloche, "Alertes", "", () => new PageAlertes());
+        ((StackPanel)_nav["alertes"].Content).Children.Add(_compteurAlertes);
         Section("Mon scouting");
         Entree("joueurs", Ic.Groupe, "Mes joueurs", "Ctrl+3", () => new PageJoueurs());
         Entree("comparer", Ic.Comparer, "Comparer", "Ctrl+4", () => new PageComparer());
@@ -277,8 +281,10 @@ public sealed class FenetrePrincipale : Window, IDisposable
             MajPuces();
             if (donnees is ProgressionImport p && p.Etape is "termine" or "erreur")
             {
-                if (p.Etape == "termine") Notif.Info(p.Message); else Notif.Erreur(p.Message);
-                if (_page is PageAccueil or PageClassement or PageJoueurs) Recharger();
+                // Vérification automatique : ni « déjà à jour » ni erreur réseau à l'écran (journalisée).
+                bool discret = ServiceMonde.Silencieux && (p.Etape == "erreur" || p.Message == ServiceMonde.MessageAJour);
+                if (!discret) { if (p.Etape == "termine") Notif.Info(p.Message); else Notif.Erreur(p.Message); }
+                if (_page is PageAccueil or PageClassement or PageJoueurs or PageAlertes) Recharger();
             }
             if (_page is PageAccueil pa && donnees is ProgressionImport pr) pa.Progression(pr);
         });
@@ -295,6 +301,32 @@ public sealed class FenetrePrincipale : Window, IDisposable
         Aller(() => new PageAccueil(), false);
         if (!string.IsNullOrWhiteSpace(Depot.ErreurChargement)) Notif.Erreur(Depot.ErreurChargement);
         ServiceMonde.ActualiserSiNecessaire(Depot);
+        DemarrerAlertes();
+    }
+
+    /// <summary>Alertes de l'Observatoire : compteur du menu, notifications, historique initial et vérification périodique.</summary>
+    private void DemarrerAlertes()
+    {
+        ServiceAlertes.Notifier = (titre, msg) => Dispatcher.BeginInvoke(() =>
+        {
+            if (IsActive) Notif.Info(titre + " — " + msg, "Voir", () => Aller(() => new PageAlertes()));
+            else if (_barre != null) { _ballonAlertes = true; _barre.ShowBalloonTip(6000, titre, msg, Forms.ToolTipIcon.Info); }
+        });
+        ServiceAlertes.Change += () => Dispatcher.BeginInvoke(MajCompteurAlertes);
+        if (_barre != null)
+            _barre.BalloonTipClicked += (_, _) => { if (_ballonAlertes) { _ballonAlertes = false; Afficher(); Aller(() => new PageAlertes()); } };
+        MajCompteurAlertes();
+        ServiceAlertes.DemarrerArrierePlan(Depot);
+    }
+
+    public void MajCompteurAlertes()
+    {
+        int n;
+        try { n = ServiceAlertes.NonLues(); }
+        catch (IOException ex) { Journal.Erreur("Compteur d'alertes", ex); n = 0; }
+        _compteurAlertes.Child = n > 0 ? U.Pastille(n > 99 ? "99+" : n.ToString(System.Globalization.CultureInfo.InvariantCulture), "Danger") : null;
+        _compteurAlertes.Visibility = n > 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (_nav.TryGetValue("alertes", out var r)) System.Windows.Automation.AutomationProperties.SetName(r, n > 0 ? $"Alertes, {n} non lue(s)" : "Alertes");
     }
 
     /// <summary>Démarre ou arrête la détection des jeux selon le réglage (appelé aussi quand il change).</summary>
@@ -368,6 +400,7 @@ public sealed class FenetrePrincipale : Window, IDisposable
     private void Liberer()
     {
         Theme.Change -= AppliquerBarreTitre;
+        ServiceAlertes.Arreter();
         _raccourci?.Dispose();
         _voix?.Dispose();
         ServiceJeu.Surveillance?.Dispose();
